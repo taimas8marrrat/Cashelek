@@ -398,7 +398,6 @@ class AccountDetailScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-       scrollable: true,
         scrollable: true,
         title: Text(l10n.actionEdit),
         content: Column(
