@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/brand/brand_mark.dart';
+import '../../data/planning_service.dart';
+import '../../data/queries.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../accounts/accounts_screen.dart';
+import '../budgets/budgets_screen.dart';
+import '../common/format.dart';
+import '../common/widgets.dart';
+import '../import/import_screen.dart';
+import '../operations/operation_form_screen.dart';
+import '../reports/reports_screen.dart';
+
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final accounts = ref.watch(accountsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.appTitle),
+        actions: [
+          IconButton(
+            tooltip: l10n.homeReports,
+            icon: const Icon(Icons.bar_chart_outlined),
+            onPressed: () => Navigator.of(context, rootNavigator: true)
+                .push(MaterialPageRoute<void>(builder: (_) => const ReportsScreen())),
+          ),
+        ],
+      ),
+      floatingActionButton: (accounts.valueOrNull?.isEmpty ?? true)
+          ? null
+          : FloatingActionButton(
+              heroTag: 'home-add',
+              tooltip: l10n.opNew,
+              onPressed: () => openOperationForm(context),
+              child: const Icon(Icons.add),
+            ),
+      body: AsyncBody<List<AccountWithBalance>>(
+        value: accounts,
+        builder: (list) {
+          if (list.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const BrandMark(size: 72),
+                    const SizedBox(height: 16),
+                    Text(l10n.homeEmptyTitle, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    Text(l10n.homeEmptyBody, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: Text(l10n.homeAddAccount),
+                      onPressed: () => openAccountForm(context),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            children: [
+              const _BalanceCard(),
+              const SizedBox(height: 8),
+              _AccountStrip(accounts: list),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(l10n.homeImport),
+                onPressed: () => Navigator.of(context, rootNavigator: true)
+                    .push(MaterialPageRoute<void>(builder: (_) => const ImportScreen())),
+              ),
+              const SizedBox(height: 8),
+              const _MonthCard(),
+              const _Upcoming(),
+              const _GoalCard(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _BalanceCard extends ConsumerWidget {
+  const _BalanceCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final balance = ref.watch(totalBalanceProvider).valueOrNull;
+    return HeroCard(
+      label: l10n.homeTotalBalance,
+      value: formatMoney(context, balance?.totalMinor ?? 0),
+      note: balance != null && balance.missingRates.isNotEmpty
+          ? l10n.labelMissingRates(balance.missingRates.join(', '))
+          : null,
+    );
+  }
+}
+
+/// Horizontal strip of accounts. Height follows the text size.
+class _AccountStrip extends StatelessWidget {
+  const _AccountStrip({required this.accounts});
+
+  final List<AccountWithBalance> accounts;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final a in accounts)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: SizedBox(
+                  width: 176,
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context, rootNavigator: true).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AccountDetailScreen(accountId: a.account.id),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              a.account.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                formatMoney(context, a.balance.minor, a.account.currency),
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthCard extends ConsumerWidget {
+  const _MonthCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final month = ref.watch(selectedMonthProvider);
+    final summary = ref.watch(monthSummaryProvider).valueOrNull;
+    final budgets = ref.watch(budgetStatusesProvider).valueOrNull ?? const <BudgetStatus>[];
+    final income = summary?.incomeMinor ?? 0;
+    final expense = summary?.expenseMinor ?? 0;
+    final net = summary?.netMinor ?? 0;
+    final limit = budgets.fold<int>(0, (sum, b) => sum + b.limitMinor);
+    final spent = budgets.fold<int>(0, (sum, b) => sum + b.spentMinor);
+    final hot = budgets.where((b) => b.isOver || b.isNearLimit).toList();
+
+    Widget row(String label, String value, {Color? color, bool bold = false}) {
+      final style = bold ? theme.textTheme.titleMedium : theme.textTheme.bodyLarge;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: style)),
+            const SizedBox(width: 8),
+            Text(value, style: style?.copyWith(color: color, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+    }
+
+    String signed(int minor, String sign) =>
+        minor == 0 ? formatMoney(context, 0) : '$sign${formatMoney(context, minor)}';
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${l10n.homeThisMonth}: ${formatMonth(context, month)}',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            row(l10n.homeIncome, signed(income, '+'), color: colors.income),
+            row(l10n.homeExpense, signed(expense, '−')),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Divider()),
+            row(
+              l10n.homeNet,
+              net > 0 ? signed(net, '+') : formatMoney(context, net),
+              bold: true,
+            ),
+            if (limit > 0) ...[
+              const SizedBox(height: 12),
+              ProgressLine(value: spent / limit, color: theme.colorScheme.primary),
+              const SizedBox(height: 6),
+              Text(
+                l10n.budgetSpent(formatMoney(context, spent), formatMoney(context, limit)),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (hot.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(l10n.homeBudgetsAlert, style: theme.textTheme.titleSmall),
+              for (final b in hot)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        b.isOver ? Icons.error_outline : Icons.warning_amber_rounded,
+                        size: 20,
+                        color: b.isOver ? colors.expense : colors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(categoryTitle(l10n, b.category))),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          b.isOver
+                              ? l10n.budgetOver(formatMoney(context, -b.leftMinor))
+                              : l10n.budgetLeft(formatMoney(context, b.leftMinor)),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: b.isOver ? colors.expense : colors.warning,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Upcoming extends ConsumerWidget {
+  const _Upcoming();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final deadlines = ref.watch(deadlinesProvider).valueOrNull ?? const [];
+    if (deadlines.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+          child: Text(l10n.homeUpcoming, style: Theme.of(context).textTheme.titleSmall),
+        ),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [for (final d in deadlines.take(3)) DeadlineTile(deadline: d)],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The first goal that is not reached yet.
+class _GoalCard extends ConsumerWidget {
+  const _GoalCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final goals = ref.watch(goalsProvider).valueOrNull ?? const <GoalStatus>[];
+    final open = goals.where((g) => !g.isDone).firstOrNull;
+    if (open == null) {
+      return const SizedBox.shrink();
+    }
+    final currency = open.goal.currency;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const IconBadge(icon: Icons.savings_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(open.goal.name, style: theme.textTheme.titleSmall)),
+                  Text('${(open.ratio * 100).floor()}%', style: theme.textTheme.titleSmall),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ProgressLine(value: open.ratio, color: theme.colorScheme.primary),
+              const SizedBox(height: 6),
+              Text(
+                l10n.goalSaved(
+                  formatMoney(context, open.savedMinor, currency),
+                  formatMoney(context, open.goal.targetMinor, currency),
+                ),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

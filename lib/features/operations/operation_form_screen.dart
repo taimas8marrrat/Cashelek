@@ -1,0 +1,386 @@
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/db/app_database.dart';
+import '../../data/providers.dart';
+import '../../data/queries.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../common/format.dart';
+import '../common/widgets.dart';
+
+/// Opens the operation form above the bottom navigation.
+Future<void> openOperationForm(
+  BuildContext context, {
+  TransactionRow? transaction,
+  int? accountId,
+}) {
+  return Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      builder: (_) => OperationFormScreen(
+        transaction: transaction,
+        initialAccountId: accountId,
+      ),
+    ),
+  );
+}
+
+enum _Kind { expense, income, transfer }
+
+class OperationFormScreen extends ConsumerStatefulWidget {
+  const OperationFormScreen({super.key, this.transaction, this.initialAccountId});
+
+  /// Set when an existing operation is edited.
+  final TransactionRow? transaction;
+  final int? initialAccountId;
+
+  @override
+  ConsumerState<OperationFormScreen> createState() => _OperationFormState();
+}
+
+class _OperationFormState extends ConsumerState<OperationFormScreen> {
+  final _amount = TextEditingController();
+  final _received = TextEditingController();
+  final _note = TextEditingController();
+  _Kind _kind = _Kind.expense;
+  int? _accountId;
+  int? _toAccountId;
+  int? _categoryId;
+  DateTime _date = DateTime.now();
+  TransactionRow? _pair;
+  bool _loaded = false;
+
+  bool get _editing => widget.transaction != null;
+  bool get _isTransfer => _kind == _Kind.transfer;
+
+  @override
+  void initState() {
+    super.initState();
+    final tx = widget.transaction;
+    if (tx == null) {
+      _accountId = widget.initialAccountId;
+      _loaded = true;
+      return;
+    }
+    _date = tx.occurredAt;
+    _note.text = tx.note;
+    _categoryId = tx.categoryId;
+    _accountId = tx.accountId;
+    switch (tx.type) {
+      case TxType.expense:
+        _kind = _Kind.expense;
+        _amount.text = _plain(tx.amountMinor);
+        _loaded = true;
+      case TxType.income:
+        _kind = _Kind.income;
+        _amount.text = _plain(tx.amountMinor);
+        _loaded = true;
+      case TxType.transferOut:
+      case TxType.transferIn:
+        _kind = _Kind.transfer;
+        _loadPair(tx);
+    }
+  }
+
+  Future<void> _loadPair(TransactionRow tx) async {
+    final db = ref.read(appDatabaseProvider);
+    final legs = await (db.select(db.transactions)
+          ..where((t) =>
+              t.transferGroupId.equals(tx.transferGroupId!) &
+              t.deletedAt.isNull()))
+        .get();
+    final out = legs.firstWhere((t) => t.type == TxType.transferOut);
+    final incoming = legs.firstWhere((t) => t.type == TxType.transferIn);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _accountId = out.accountId;
+      _toAccountId = incoming.accountId;
+      _amount.text = _plain(out.amountMinor);
+      _received.text = _plain(incoming.amountMinor);
+      _pair = tx.type == TxType.transferOut ? incoming : out;
+      _loaded = true;
+    });
+  }
+
+  String _plain(int minor) =>
+      '${minor ~/ 100}${minor % 100 == 0 ? '' : ',${(minor % 100).toString().padLeft(2, '0')}'}';
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _received.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    final ledger = ref.read(ledgerServiceProvider);
+    final amount = readMoney(_amount);
+    try {
+      if (amount == null || amount.minor <= 0) {
+        throw const _Invalid();
+      }
+      if (_isTransfer) {
+        final from = _accountId;
+        final to = _toAccountId;
+        if (from == null || to == null) {
+          throw const _Invalid();
+        }
+        final received = readMoney(_received);
+        if (_editing) {
+          await ledger.updateTransfer(
+            widget.transaction!.transferGroupId!,
+            fromAmount: amount,
+            toAmount: received ?? amount,
+            occurredAt: _date,
+            note: _note.text.trim(),
+          );
+        } else {
+          await ledger.createTransfer(
+            fromAccountId: from,
+            toAccountId: to,
+            fromAmount: amount,
+            toAmount: received,
+            occurredAt: _date,
+            note: _note.text.trim(),
+          );
+        }
+      } else if (_editing) {
+        await ledger.updateTransaction(
+          widget.transaction!.id,
+          amount: amount,
+          occurredAt: _date,
+          categoryId: _categoryId,
+          clearCategory: _categoryId == null,
+          note: _note.text.trim(),
+        );
+      } else {
+        final account = _accountId;
+        if (account == null) {
+          throw const _Invalid();
+        }
+        await ledger.addTransaction(
+          accountId: account,
+          type: _kind == _Kind.income ? TxType.income : TxType.expense,
+          amount: amount,
+          occurredAt: _date,
+          categoryId: _categoryId,
+          note: _note.text.trim(),
+        );
+      }
+      ref.bump();
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } on _Invalid {
+      if (mounted) {
+        showMessage(context, l10n.errInvalidAmount);
+      }
+    } catch (e) {
+      if (mounted) {
+        showError(context, e);
+      }
+    }
+  }
+
+  Future<void> _delete() async {
+    final l10n = AppLocalizations.of(context);
+    final tx = widget.transaction!;
+    final ledger = ref.read(ledgerServiceProvider);
+    await ledger.deleteTransaction(tx.id);
+    ref.bump();
+    if (!mounted) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(l10n.opDeleted),
+        action: SnackBarAction(
+          label: l10n.actionUndo,
+          onPressed: () async {
+            await ledger.restoreTransaction(tx.id);
+            ref.bump();
+          },
+        ),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+    final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
+    final fromAccount = accounts
+        .map((a) => a.account)
+        .where((a) => a.id == _accountId)
+        .firstOrNull;
+    final toAccount = accounts
+        .map((a) => a.account)
+        .where((a) => a.id == _toAccountId)
+        .firstOrNull;
+    final crossCurrency = _isTransfer &&
+        fromAccount != null &&
+        toAccount != null &&
+        fromAccount.currency != toAccount.currency;
+    final kind = _kind == _Kind.income ? CategoryKind.income : CategoryKind.expense;
+    final shownCategories = categories.where((c) => c.kind == kind).toList();
+    if (_categoryId != null && !shownCategories.any((c) => c.id == _categoryId)) {
+      _categoryId = null;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_editing ? l10n.opEdit : l10n.opNew),
+        actions: [
+          if (_editing)
+            IconButton(
+              tooltip: l10n.actionDelete,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _delete,
+            ),
+        ],
+      ),
+      body: !_loaded
+          ? const Center(child: CircularProgressIndicator())
+          : accounts.isEmpty
+              ? EmptyState(icon: Icons.account_balance_wallet_outlined, text: l10n.opNeedAccount)
+              // The save button stays above the keyboard, outside the list.
+              : Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          SegmentedButton<_Kind>(
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(value: _Kind.expense, label: Text(l10n.opExpense)),
+                              ButtonSegment(value: _Kind.income, label: Text(l10n.opIncome)),
+                              ButtonSegment(value: _Kind.transfer, label: Text(l10n.opTransfer)),
+                            ],
+                            selected: {_kind},
+                            onSelectionChanged: _editing
+                                ? null
+                                : (s) => setState(() => _kind = s.first),
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _amount,
+                            autofocus: !_editing,
+                            textAlign: TextAlign.center,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: Theme.of(context)
+                                .textTheme
+                                .displaySmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(
+                              labelText: l10n.opAmount,
+                              suffixText: fromAccount == null
+                                  ? null
+                                  : currencySymbol(fromAccount.currency),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<int>(
+                            value: accounts.any((a) => a.account.id == _accountId) ? _accountId : null,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: _isTransfer ? l10n.opFromAccount : l10n.opAccount,
+                            ),
+                            items: [
+                              for (final a in accounts)
+                                DropdownMenuItem(value: a.account.id, child: Text(a.account.name)),
+                            ],
+                            onChanged: _editing ? null : (v) => setState(() => _accountId = v),
+                          ),
+                          if (_isTransfer) ...[
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<int>(
+                              value: accounts.any((a) => a.account.id == _toAccountId) ? _toAccountId : null,
+                              isExpanded: true,
+                              decoration: InputDecoration(labelText: l10n.opToAccount),
+                              items: [
+                                for (final a in accounts)
+                                  DropdownMenuItem(value: a.account.id, child: Text(a.account.name)),
+                              ],
+                              onChanged: _editing ? null : (v) => setState(() => _toAccountId = v),
+                            ),
+                            if (crossCurrency || (_editing && _pair != null)) ...[
+                              const SizedBox(height: 12),
+                              MoneyField(
+                                controller: _received,
+                                label: l10n.opReceived,
+                                suffix: toAccount == null ? null : currencySymbol(toAccount.currency),
+                              ),
+                            ],
+                          ] else ...[
+                            const SizedBox(height: 16),
+                            Text(l10n.opCategory, style: Theme.of(context).textTheme.labelLarge),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final c in <CategoryRow?>[null, ...shownCategories])
+                                  ChoiceChip(
+                                    showCheckmark: false,
+                                    avatar: Icon(
+                                      _categoryId == c?.id ? Icons.check : categoryIcon(c),
+                                      size: 18,
+                                    ),
+                                    label: Text(categoryTitle(l10n, c)),
+                                    selected: _categoryId == c?.id,
+                                    onSelected: (_) => setState(() => _categoryId = c?.id),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Card(
+                            child: ListTile(
+                              leading: const IconBadge(icon: Icons.event_outlined),
+                              title: Text(l10n.opDate),
+                              subtitle: Text(formatDay(context, _date)),
+                              onTap: () async {
+                                final picked = await pickDate(context, _date);
+                                if (picked != null) {
+                                  setState(() => _date = picked);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _note,
+                            decoration: InputDecoration(labelText: l10n.opNote),
+                            minLines: 1,
+                            maxLines: 3,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(onPressed: _save, child: Text(l10n.actionSave)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}
+
+class _Invalid implements Exception {
+  const _Invalid();
+}

@@ -1,0 +1,627 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+
+import '../data/db/app_database.dart';
+import '../data/ledger_service.dart';
+import 'dedup.dart';
+import 'description_normalizer.dart';
+import 'import_rules.dart';
+import 'statement_models.dart';
+import 'transfer_matcher.dart';
+
+enum ImportRowStatus {
+  /// Not in the app yet.
+  fresh,
+
+  /// Already imported earlier (same hash on the same account).
+  duplicate,
+
+  /// Row currency differs from the account currency; skipped by default.
+  otherCurrency,
+}
+
+class ImportDraftRow {
+  const ImportDraftRow({
+    required this.index,
+    required this.row,
+    required this.hash,
+    required this.status,
+    required this.kind,
+    required this.confidence,
+    required this.hint,
+    required this.title,
+    required this.include,
+    this.categoryId,
+    this.ruleId = 'none',
+    this.learnRule = false,
+  });
+
+  final int index;
+  final ParsedRow row;
+  final String hash;
+  final ImportRowStatus status;
+
+  /// Direction suggested by the rules (see [RowKind]); the money direction
+  /// itself always follows the sign of the amount.
+  final RowKind kind;
+  final Confidence confidence;
+  final TransferHint hint;
+  final String title;
+  final bool include;
+  final int? categoryId;
+  final String ruleId;
+
+  /// Save the chosen category as a personal rule for this merchant.
+  final bool learnRule;
+
+  bool get needsCategory =>
+      include && categoryId == null && status == ImportRowStatus.fresh;
+
+  ImportDraftRow copyWith({
+    bool? include,
+    int? categoryId,
+    bool clearCategory = false,
+    bool? learnRule,
+  }) =>
+      ImportDraftRow(
+        index: index,
+        row: row,
+        hash: hash,
+        status: status,
+        kind: kind,
+        confidence: clearCategory ? Confidence.none : confidence,
+        hint: hint,
+        title: title,
+        include: include ?? this.include,
+        categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+        ruleId: ruleId,
+        learnRule: learnRule ?? this.learnRule,
+      );
+}
+
+class ImportPreview {
+  const ImportPreview({
+    required this.statement,
+    required this.accountId,
+    required this.rows,
+  });
+
+  final ParsedStatement statement;
+  final int accountId;
+  final List<ImportDraftRow> rows;
+
+  int get freshCount =>
+      rows.where((r) => r.status == ImportRowStatus.fresh).length;
+  int get duplicateCount =>
+      rows.where((r) => r.status == ImportRowStatus.duplicate).length;
+  int get needsCategoryCount => rows.where((r) => r.needsCategory).length;
+
+  ImportPreview withRows(List<ImportDraftRow> next) =>
+      ImportPreview(statement: statement, accountId: accountId, rows: next);
+}
+
+class ImportResult {
+  const ImportResult(this.batchId, this.imported, this.rulesLearned);
+
+  final int batchId;
+  final int imported;
+  final int rulesLearned;
+}
+
+class LinkSuggestion {
+  const LinkSuggestion({
+    required this.outTransactionId,
+    required this.inTransactionId,
+    required this.feeMinor,
+    required this.unique,
+    required this.outAccountName,
+    required this.inAccountName,
+    required this.amountMinor,
+    required this.currency,
+    required this.date,
+    required this.note,
+  });
+
+  final int outTransactionId;
+  final int inTransactionId;
+  final String outAccountName;
+  final String inAccountName;
+
+  /// Amount that left the first account.
+  final int amountMinor;
+  final String currency;
+  final DateTime date;
+  final String note;
+  final int feeMinor;
+  final bool unique;
+}
+
+/// Statement import: preview, commit as one batch, undo, and linking pairs
+/// of operations into transfers. Everything that changes data is written in
+/// one database transaction together with its audit records.
+class ImportService {
+  ImportService(this._db, {DateTime Function()? clock})
+      : _now = clock ?? DateTime.now;
+
+  final AppDatabase _db;
+  final DateTime Function() _now;
+  final Random _random = Random();
+
+  // --------------------------------------------------------------- preview
+
+  /// Marks duplicates and fills categories from personal rules, then from
+  /// the built-in rules. Nothing is written.
+  Future<ImportPreview> preview(ParsedStatement statement, int accountId) async {
+    final account = await (_db.select(_db.accounts)
+          ..where((a) => a.id.equals(accountId) & a.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (account == null) {
+      throw const LedgerException('accountNotFound');
+    }
+
+    final known = (await (_db.select(_db.transactions)
+              ..where((t) =>
+                  t.accountId.equals(accountId) &
+                  t.importHash.isNotNull() &
+                  t.deletedAt.isNull()))
+            .get())
+        .map((t) => t.importHash!)
+        .toSet();
+
+    final categories = await _db.select(_db.categories).get();
+    final idByKey = {
+      for (final c in categories)
+        if (c.nameKey != null) c.nameKey!: c.id,
+    };
+    final rules = await (_db.select(_db.userRules)
+          ..where((r) => r.deletedAt.isNull()))
+        .get();
+
+    final occurrences = occurrenceNumbers(statement.rows);
+    final drafts = <ImportDraftRow>[];
+    for (var i = 0; i < statement.rows.length; i++) {
+      final row = statement.rows[i];
+      final hash = importHash(
+        accountKey: 'acc$accountId',
+        row: row,
+        occurrence: occurrences[i],
+      );
+
+      final input = RuleInput.fromRow(statement.bank, row);
+      final direction =
+          row.isIncome ? CategoryKind.income : CategoryKind.expense;
+
+      int? categoryId;
+      var confidence = Confidence.none;
+      var ruleId = 'none';
+      var kind = row.isIncome ? RowKind.income : RowKind.expense;
+      var hint = TransferHint.none;
+
+      final mine = _bestUserRule(rules, direction, input.key);
+      if (mine != null) {
+        categoryId = mine.categoryId;
+        confidence = Confidence.high;
+        ruleId = 'user:${mine.id}';
+      } else {
+        final seed = classifyWithSeedRules(input);
+        kind = seed.kind;
+        hint = seed.hint;
+        ruleId = seed.ruleId;
+        final key = seed.categoryKey;
+        if (key != null && idByKey.containsKey(key)) {
+          categoryId = idByKey[key];
+          confidence = seed.confidence;
+        }
+      }
+
+      final ImportRowStatus status;
+      if (row.currency != account.currency) {
+        status = ImportRowStatus.otherCurrency;
+      } else if (known.contains(hash)) {
+        status = ImportRowStatus.duplicate;
+      } else {
+        status = ImportRowStatus.fresh;
+      }
+
+      drafts.add(ImportDraftRow(
+        index: i,
+        row: row,
+        hash: hash,
+        status: status,
+        kind: kind,
+        confidence: confidence,
+        hint: hint,
+        title: displayTitle(row.description),
+        include: status == ImportRowStatus.fresh,
+        categoryId: categoryId,
+        ruleId: ruleId,
+      ));
+    }
+
+    return ImportPreview(
+      statement: statement,
+      accountId: accountId,
+      rows: drafts,
+    );
+  }
+
+  UserRuleRow? _bestUserRule(
+    List<UserRuleRow> rules,
+    CategoryKind direction,
+    String key,
+  ) {
+    UserRuleRow? best;
+    for (final r in rules) {
+      if (r.direction == direction && key.contains(r.matchKey)) {
+        if (best == null || r.matchKey.length > best.matchKey.length) {
+          best = r;
+        }
+      }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- commit
+
+  /// Saves the included fresh rows as one batch. Rows keep their bank
+  /// description as the note. Returns the batch id for undo.
+  Future<ImportResult> commit(ImportPreview preview) async {
+    final chosen = preview.rows
+        .where((r) => r.include && r.status == ImportRowStatus.fresh)
+        .toList();
+    if (chosen.isEmpty) {
+      throw const LedgerException('nothingToImport');
+    }
+
+    return _db.transaction(() async {
+      final account = await (_db.select(_db.accounts)
+            ..where((a) => a.id.equals(preview.accountId) & a.deletedAt.isNull()))
+          .getSingleOrNull();
+      if (account == null) {
+        throw const LedgerException('accountNotFound');
+      }
+      final now = _now();
+
+      final batchId = await _db.into(_db.importBatches).insert(
+            ImportBatchesCompanion.insert(
+              accountId: preview.accountId,
+              bankKey: preview.statement.bank.name,
+              rowCount: chosen.length,
+              importedAt: now,
+            ),
+          );
+
+      final kinds = <int, CategoryKind>{};
+      var learned = 0;
+      for (final d in chosen) {
+        final row = d.row;
+        final isIncome = row.isIncome;
+        final type = isIncome ? TxType.income : TxType.expense;
+        final direction = isIncome ? CategoryKind.income : CategoryKind.expense;
+        final categoryId = d.categoryId;
+        if (categoryId != null) {
+          final kind = kinds[categoryId] ??= await _categoryKind(categoryId);
+          if (kind != direction) {
+            throw const LedgerException('categoryKindMismatch');
+          }
+        }
+        final amount = row.amountMinor.abs();
+        final id = await _db.into(_db.transactions).insert(
+              TransactionsCompanion.insert(
+                accountId: preview.accountId,
+                type: type,
+                amountMinor: amount,
+                occurredAt: row.date,
+                categoryId: Value(categoryId),
+                note: Value(row.description),
+                importHash: Value(d.hash),
+                importBatchId: Value(batchId),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await _audit('transaction', '$id', 'create', {
+          'accountId': preview.accountId,
+          'type': type.name,
+          'amountMinor': amount,
+          'occurredAt': row.date.toIso8601String(),
+          'categoryId': categoryId,
+          'note': row.description,
+          'importBatchId': batchId,
+        });
+
+        if (d.learnRule && categoryId != null) {
+          final key = normalizeDescription(row.description);
+          if (key.length >= 2 && await _saveRule(key, direction, categoryId, now)) {
+            learned++;
+          }
+        }
+      }
+
+      await _audit('import', '$batchId', 'create', {
+        'accountId': preview.accountId,
+        'bank': preview.statement.bank.name,
+        'rows': chosen.length,
+        'skipped': preview.rows.length - chosen.length,
+        'reconciled': preview.statement.reconciled,
+        'rulesLearned': learned,
+      });
+      return ImportResult(batchId, chosen.length, learned);
+    });
+  }
+
+  Future<CategoryKind> _categoryKind(int id) async {
+    final row = await (_db.select(_db.categories)
+          ..where((c) => c.id.equals(id) & c.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (row == null) {
+      throw const LedgerException('categoryNotFound');
+    }
+    return row.kind;
+  }
+
+  /// True when a new rule was created or an existing one was changed.
+  Future<bool> _saveRule(
+    String key,
+    CategoryKind direction,
+    int categoryId,
+    DateTime now,
+  ) async {
+    final existing = await (_db.select(_db.userRules)
+          ..where((r) =>
+              r.matchKey.equals(key) &
+              r.direction.equals(direction.name) &
+              r.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (existing != null) {
+      if (existing.categoryId == categoryId) {
+        return false;
+      }
+      await (_db.update(_db.userRules)..where((r) => r.id.equals(existing.id)))
+          .write(UserRulesCompanion(categoryId: Value(categoryId)));
+      await _audit('rule', '${existing.id}', 'update', {
+        'matchKey': key,
+        'categoryId': {'from': existing.categoryId, 'to': categoryId},
+      });
+      return true;
+    }
+    final id = await _db.into(_db.userRules).insert(
+          UserRulesCompanion.insert(
+            matchKey: key,
+            direction: direction,
+            categoryId: categoryId,
+            createdAt: now,
+          ),
+        );
+    await _audit('rule', '$id', 'create', {
+      'matchKey': key,
+      'direction': direction.name,
+      'categoryId': categoryId,
+    });
+    return true;
+  }
+
+  // ------------------------------------------------------------------ undo
+
+  /// Soft-deletes every row of the batch that is still a plain operation.
+  /// Rows already turned into transfers are removed together with their pair.
+  Future<void> undoBatch(int batchId) {
+    return _db.transaction(() async {
+      final batch = await (_db.select(_db.importBatches)
+            ..where((b) => b.id.equals(batchId)))
+          .getSingleOrNull();
+      if (batch == null) {
+        throw const LedgerException('batchNotFound');
+      }
+      if (batch.undoneAt != null) {
+        throw const LedgerException('batchAlreadyUndone');
+      }
+      final now = _now();
+      final rows = await (_db.select(_db.transactions)
+            ..where((t) =>
+                t.importBatchId.equals(batchId) & t.deletedAt.isNull()))
+          .get();
+      final groups = <String>{};
+      for (final r in rows) {
+        final group = r.transferGroupId;
+        if (group != null) {
+          groups.add(group);
+          continue;
+        }
+        await (_db.update(_db.transactions)..where((t) => t.id.equals(r.id)))
+            .write(TransactionsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ));
+        await _audit('transaction', '${r.id}', 'delete', {
+          'reason': 'importUndo',
+          'importBatchId': batchId,
+        });
+      }
+      for (final g in groups) {
+        await (_db.update(_db.transactions)
+              ..where((t) => t.transferGroupId.equals(g) & t.deletedAt.isNull()))
+            .write(TransactionsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ));
+        await _audit('transfer', g, 'delete', {
+          'reason': 'importUndo',
+          'importBatchId': batchId,
+        });
+      }
+      await (_db.update(_db.importBatches)..where((b) => b.id.equals(batchId)))
+          .write(ImportBatchesCompanion(undoneAt: Value(now)));
+      await _audit('import', '$batchId', 'delete', {'rows': rows.length});
+    });
+  }
+
+  Future<List<ImportBatchRow>> listBatches() {
+    return (_db.select(_db.importBatches)
+          ..orderBy([(b) => OrderingTerm.desc(b.id)]))
+        .get();
+  }
+
+  // -------------------------------------------------------- transfer links
+
+  /// Looks for expense/income pairs on different accounts that are probably
+  /// one transfer. With [batchId], at least one side must come from that
+  /// batch. Suggestions only; nothing is changed.
+  Future<List<LinkSuggestion>> suggestLinks({int? batchId}) async {
+    final plain = await (_db.select(_db.transactions)
+          ..where((t) =>
+              t.deletedAt.isNull() &
+              t.transferGroupId.isNull() &
+              t.type.isIn([TxType.income.name, TxType.expense.name])))
+        .get();
+    final accounts = await _db.select(_db.accounts).get();
+    final currencyOf = {for (final a in accounts) a.id: a.currency};
+    final nameOf = {for (final a in accounts) a.id: a.name};
+    final byId = {for (final t in plain) t.id: t};
+
+    final focus = batchId == null
+        ? null
+        : {for (final t in plain) if (t.importBatchId == batchId) t.id};
+
+    final result = suggestTransferPairs([
+      for (final t in plain)
+        TransferCandidate(
+          id: t.id,
+          accountKey: 'acc${t.accountId}',
+          date: t.occurredAt,
+          amountMinor: t.type == TxType.expense ? -t.amountMinor : t.amountMinor,
+          currency: currencyOf[t.accountId] ?? '',
+        ),
+    ]);
+    return [
+      for (final p in result)
+        if (focus == null || focus.contains(p.outId) || focus.contains(p.inId))
+          LinkSuggestion(
+            outTransactionId: p.outId,
+            inTransactionId: p.inId,
+            feeMinor: p.feeMinor,
+            unique: p.unique,
+            outAccountName: nameOf[byId[p.outId]!.accountId] ?? '',
+            inAccountName: nameOf[byId[p.inId]!.accountId] ?? '',
+            amountMinor: byId[p.outId]!.amountMinor,
+            currency: currencyOf[byId[p.outId]!.accountId] ?? '',
+            date: byId[p.outId]!.occurredAt,
+            note: byId[p.outId]!.note,
+          ),
+    ];
+  }
+
+  /// Turns an expense and an income on different accounts into one transfer.
+  /// Their old types and categories are kept in the audit log so that
+  /// [unlinkTransfer] can restore them. Returns the transfer group id.
+  Future<String> linkAsTransfer(int outTransactionId, int inTransactionId) {
+    return _db.transaction(() async {
+      final out = await _plainTransaction(outTransactionId);
+      final inc = await _plainTransaction(inTransactionId);
+      if (out.type != TxType.expense || inc.type != TxType.income) {
+        throw const LedgerException('invalidLinkTypes');
+      }
+      if (out.accountId == inc.accountId) {
+        throw const LedgerException('sameAccount');
+      }
+      final group = _newGroupId();
+      final now = _now();
+      await (_db.update(_db.transactions)..where((t) => t.id.equals(out.id)))
+          .write(TransactionsCompanion(
+        type: const Value(TxType.transferOut),
+        categoryId: const Value(null),
+        transferGroupId: Value(group),
+        updatedAt: Value(now),
+      ));
+      await (_db.update(_db.transactions)..where((t) => t.id.equals(inc.id)))
+          .write(TransactionsCompanion(
+        type: const Value(TxType.transferIn),
+        categoryId: const Value(null),
+        transferGroupId: Value(group),
+        updatedAt: Value(now),
+      ));
+      await _audit('transfer', group, 'link', {
+        'out': {'id': out.id, 'categoryId': out.categoryId},
+        'in': {'id': inc.id, 'categoryId': inc.categoryId},
+        'fromMinor': out.amountMinor,
+        'toMinor': inc.amountMinor,
+      });
+      return group;
+    });
+  }
+
+  /// Reverses [linkAsTransfer] for a transfer that was made by linking.
+  Future<void> unlinkTransfer(String groupId) {
+    return _db.transaction(() async {
+      final log = await (_db.select(_db.auditLog)
+            ..where((a) =>
+                a.entityType.equals('transfer') &
+                a.entityRef.equals(groupId) &
+                a.action.equals('link')))
+          .getSingleOrNull();
+      if (log == null) {
+        throw const LedgerException('notLinked');
+      }
+      final details = jsonDecode(log.detailsJson) as Map<String, Object?>;
+      final out = details['out']! as Map<String, Object?>;
+      final inc = details['in']! as Map<String, Object?>;
+      final now = _now();
+      await (_db.update(_db.transactions)
+            ..where((t) => t.id.equals(out['id']! as int)))
+          .write(TransactionsCompanion(
+        type: const Value(TxType.expense),
+        categoryId: Value(out['categoryId'] as int?),
+        transferGroupId: const Value(null),
+        updatedAt: Value(now),
+      ));
+      await (_db.update(_db.transactions)
+            ..where((t) => t.id.equals(inc['id']! as int)))
+          .write(TransactionsCompanion(
+        type: const Value(TxType.income),
+        categoryId: Value(inc['categoryId'] as int?),
+        transferGroupId: const Value(null),
+        updatedAt: Value(now),
+      ));
+      await _audit('transfer', groupId, 'unlink', details);
+    });
+  }
+
+  Future<TransactionRow> _plainTransaction(int id) async {
+    final row = await (_db.select(_db.transactions)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (row == null) {
+      throw const LedgerException('transactionNotFound');
+    }
+    if (row.transferGroupId != null) {
+      throw const LedgerException('alreadyTransfer');
+    }
+    return row;
+  }
+
+  // --------------------------------------------------------------- helpers
+
+  String _newGroupId() {
+    final bytes = List<int>.generate(8, (_) => _random.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  Future<void> _audit(
+    String entityType,
+    String entityRef,
+    String action,
+    Map<String, Object?> details,
+  ) {
+    return _db.into(_db.auditLog).insert(
+          AuditLogCompanion.insert(
+            entityType: entityType,
+            entityRef: entityRef,
+            action: action,
+            detailsJson: jsonEncode(details),
+            createdAt: _now(),
+          ),
+        );
+  }
+}
