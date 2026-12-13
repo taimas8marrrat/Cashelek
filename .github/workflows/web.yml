@@ -1,5 +1,5 @@
-# Web version (for iPhone): built on every push, published to GitHub Pages
-# when started by hand.
+# Web version (for iPhone): built on every push to main and published to the
+# gh-pages branch.
 name: web
 
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -36,25 +36,16 @@ jobs:
           curl -fsSL -o web/drift_worker.js "https://github.com/simolus3/drift/releases/download/drift-$(version drift)/drift_worker.js"
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --dart-define=APP_VERSION=0.2.${{ github.run_number }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cashelek-web
-          path: build/web
-      - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          path: build/web
-
-  publish:
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      # GitHub Pages serves this branch (Settings > Pages).
+      - name: Publish to the gh-pages branch
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd build/web
+          touch .nojekyll
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit -qm "Web build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}.git" gh-pages
