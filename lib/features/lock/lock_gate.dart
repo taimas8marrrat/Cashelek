@@ -126,9 +126,13 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Stack(
+      fit: StackFit.expand,
       children: [
         // Kept alive, so that an unfinished form is still there after unlock.
-        Offstage(offstage: _locked, child: widget.child),
+        Offstage(
+          offstage: _locked,
+          child: ExcludeFocus(excluding: _locked, child: widget.child),
+        ),
         if (_locked)
           Material(
             child: SafeArea(

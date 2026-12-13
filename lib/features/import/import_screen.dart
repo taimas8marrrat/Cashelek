@@ -213,6 +213,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
     final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
     final preview = _preview;
+    if (_accountId == null && accounts.length == 1) {
+      _accountId = accounts.first.account.id;
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.importTitle)),
