@@ -10,27 +10,69 @@ class KaspiParser implements StatementParser {
   @override
   StatementBank get bank => StatementBank.kaspi;
 
+  // Russian, Kazakh and English statements share one layout.
   static final _row = RegExp(
-    r'^\s*(\d{2}\.\d{2}\.\d{2})\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸\s+(\S+)\s+(\S.*?)\s*$',
+    r'^\s*(\d{2}\.\d{2}\.\d{2})\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸\s+'
+    r'(Зат сатып алу|Ақша алу|\S+)\s+(\S.*?)\s*$',
   );
-  static final _balance = RegExp(
-    r'^\s*Доступно на (\d{2}\.\d{2}\.\d{2})\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸',
-  );
+  static final _balances = [
+    RegExp(r'^\s*Доступно на \d{2}\.\d{2}\.\d{2}\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸'),
+    RegExp(r'^\s*Card balance \d{2}\.\d{2}\.\d{2}\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸'),
+    // The page header has the same words and is followed by the currency.
+    RegExp(r'^\s*\d{2}\.\d{2}\.\d{2}ж\. қолжетімді:\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸(?!\s+Шот)'),
+  ];
   static final _total = RegExp(
-    r'^\s*(Пополнения|Переводы|Покупки|Снятия)\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸',
+    r'^\s*(Пополнения|Переводы|Покупки|Снятия|Replenishment|Transfers|Purchases|'
+    r'Withdrawals|Толықтыру|Аударым|Зат сатып алу|Ақша алу)\s+([+-]\s*\d[\d\s]*,\d{2})\s*₸',
   );
-  static final _period = RegExp(
-    r'за период с (\d{2}\.\d{2}\.\d{2}) по (\d{2}\.\d{2}\.\d{2})',
-  );
-  static final _card = RegExp(r'Номер карты:\s*\*+(\d{4})');
+  static final _periods = [
+    RegExp(r'за период с (\d{2}\.\d{2}\.\d{2}) по (\d{2}\.\d{2}\.\d{2})'),
+    RegExp(r'for the period from (\d{2}\.\d{2}\.\d{2}) to (\d{2}\.\d{2}\.\d{2})'),
+    RegExp(r'(\d{2}\.\d{2}\.\d{2})ж\. бастап (\d{2}\.\d{2}\.\d{2})ж\. дейінгі'),
+  ];
+  static final _card = RegExp(r'(?:Номер карты|Card number|Карта нөмірі):\s*\*+(\d{4})');
 
-  /// Statement type of a row -> label of the summary line.
+  /// Operation name in any language -> the Russian one used by the app.
+  static const _types = {
+    'Replenishment': 'Пополнение',
+    'Толықтыру': 'Пополнение',
+    'Transfers': 'Перевод',
+    'Аударым': 'Перевод',
+    'Purchases': 'Покупка',
+    'Зат сатып алу': 'Покупка',
+    'Withdrawals': 'Снятие',
+    'Ақша алу': 'Снятие',
+  };
+
+  /// Operation name of a row -> name of the summary line.
   static const _labelOfType = {
     'Пополнение': 'Пополнения',
     'Перевод': 'Переводы',
     'Покупка': 'Покупки',
     'Снятие': 'Снятия',
   };
+
+  /// Bank phrases that Kaspi translates. They are turned back into Russian, so
+  /// that categories work and the same operation from a statement in another
+  /// language is recognized as a duplicate.
+  static const _phrases = {
+    'Жол ақысын төлеу': 'Оплата проезда',
+    'Теңгерімді толтыру': 'Пополнение баланса',
+    'Kaspi Gold-ты басқа банктің картасынан толықтыру': 'С карты другого банка',
+    'From card of other banks': 'С карты другого банка',
+    'Kaspi банкоматында': 'В Kaspi Банкомате',
+    'At Kaspi ATM': 'В Kaspi Банкомате',
+    'ХҚКО қызметтері': 'Услуги ЦОН',
+    'Лифт қызметі': 'Лифтовые службы',
+  };
+
+  static String _russian(String description) {
+    var text = description;
+    for (final entry in _phrases.entries) {
+      text = text.replaceAll(entry.key, entry.value);
+    }
+    return text;
+  }
 
   @override
   ParsedStatement parse(List<String> lines) {
@@ -42,7 +84,7 @@ class KaspiParser implements StatementParser {
     String? card;
 
     for (final line in lines) {
-      final period = _period.firstMatch(line);
+      final period = _periods.map((p) => p.firstMatch(line)).whereType<RegExpMatch>().firstOrNull;
       if (period != null && from == null) {
         from = parseStatementDate(period.group(1)!);
         to = parseStatementDate(period.group(2)!);
@@ -52,14 +94,16 @@ class KaspiParser implements StatementParser {
       if (cardMatch != null && card == null) {
         card = cardMatch.group(1);
       }
-      final balance = _balance.firstMatch(line);
+      final balance = _balances.map((p) => p.firstMatch(line)).whereType<RegExpMatch>().firstOrNull;
       if (balance != null) {
-        balances.add(amountMinorOf(balance.group(2)!));
+        balances.add(amountMinorOf(balance.group(1)!));
         continue;
       }
       final total = _total.firstMatch(line);
       if (total != null) {
-        totals.putIfAbsent(total.group(1)!, () => amountMinorOf(total.group(2)!));
+        final name = total.group(1)!;
+        final label = _labelOfType[_types[name]] ?? name;
+        totals.putIfAbsent(label, () => amountMinorOf(total.group(2)!));
         continue;
       }
       final row = _row.firstMatch(line);
@@ -72,8 +116,8 @@ class KaspiParser implements StatementParser {
           date: date,
           amountMinor: amountMinorOf(row.group(2)!),
           currency: 'KZT',
-          bankType: row.group(3)!,
-          description: collapseSpaces(row.group(4)!),
+          bankType: _types[row.group(3)!] ?? row.group(3)!,
+          description: _russian(collapseSpaces(row.group(4)!)),
         ));
       }
     }

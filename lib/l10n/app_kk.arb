@@ -143,7 +143,7 @@
   "ratesEmpty": "Бағамдар жоқ. Тек теңгеден басқа шоттар болса ғана керек.",
   "importTitle": "Үзіндіні импорттау",
   "importPick": "PDF файлын таңдау",
-  "importBanks": "Kaspi, Halyk және Freedom қолдау көрсетіледі",
+  "importBanks": "Kaspi және Freedom үзінділері қазақ, орыс, ағылшын тілдерінде, Halyk орыс тілінде",
   "importIntoAccount": "Шотқа жүктеу",
   "importReading": "Файл оқылуда…",
   "importErrorRead": "Файлды оқу мүмкін болмады. Мәтіні бар PDF үзінді керек, скан емес.",

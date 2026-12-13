@@ -11,24 +11,52 @@ class FreedomParser implements StatementParser {
   @override
   StatementBank get bank => StatementBank.freedom;
 
+  // Russian, Kazakh and English statements share one layout.
   static final _row = RegExp(
     r'^\s*(\d{2}\.\d{2}\.\d{4})\s+([+-]\d[\d,]*\.\d{2})\s*[^\s\d]{0,3}\s+([A-Z]{3})\s+'
-    r'(Платеж по кредиту|\S+)(?:\s{2,}(\S.*?))?\s*$',
+    r'(Платеж по кредиту|Credit payment|Несие бойынша төлем|Сатып алу|Қолма-қол ақша алу|\S+)'
+    r'(?:\s{2,}(\S.*?))?\s*$',
   );
-  static final _tableHeader = RegExp(r'^\s*Дата\s+Сумма\s+Валюта\s+Операция\s+Детали');
+  static final _tableHeader = RegExp(
+    r'^\s*(Дата\s+Сумма\s+Валюта\s+Операция\s+Детали|'
+    r'Date\s+The amount\s+Currency\s+Operation\s+Details|'
+    r'Күні\s+Сома\s+Валюта\s+Операция\s+Мәліметтер)',
+  );
   static final _pageFooter = RegExp(
-    r'Подлинность справки|просканировав QR|check-receipt',
+    r'Подлинность справки|просканировав QR|You can check the authenticity|'
+    r'by scanning the QR|Анықтаманың түпнұсқалығын|QR-код|check-receipt',
   );
   static final _summary = RegExp(
-    r'^\s*(Платеж|Перевод|Покупка|Снятие|Пополнение)\s+([+-]?\d[\d,]*\.\d{2})\s*₸\s*$',
+    r'^\s*(Платеж|Перевод|Покупка|Снятие|Пополнение|Payment|Transfer|Acquiring|'
+    r'Withdrawal|Replenishment|Төлем|Аудару|Сатып алу|Қолма-қол ақша алу|Толықтыру)'
+    r'\s+([+-]?\d[\d,]*\.\d{2})\s*₸\s*$',
   );
   static final _account = RegExp(
-    r'KZ[0-9A-Z]{18}\s+([A-Z]{3})\s+(\d[\d,]*\.\d{2})\s*[₸$]',
+    r'KZ[0-9A-Z]{18}\s+([A-Z]{3})\s+(\d[\d,]*\.\d{2})\s*[^\s\d]{0,3}',
   );
-  static final _period = RegExp(
-    r'за период с (\d{2}\.\d{2}\.\d{4}) по (\d{2}\.\d{2}\.\d{4})',
-  );
-  static final _card = RegExp(r'Номер карты:\s*\*+(\d{4})');
+  static final _periods = [
+    RegExp(r'за период с (\d{2}\.\d{2}\.\d{4}) по (\d{2}\.\d{2}\.\d{4})'),
+    RegExp(r'for the period from (\d{2}\.\d{2}\.\d{4}) to (\d{2}\.\d{2}\.\d{4})'),
+    // Kazakh: the two dates stand on their own line.
+    RegExp(r'^\s*(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})\s*$'),
+  ];
+  static final _card = RegExp(r'(?:Номер карты|Card number|Карта нөмірі):\s*\*+(\d{4})');
+
+  /// Operation name in any language -> the Russian one used by the app.
+  static const _types = {
+    'Payment': 'Платеж',
+    'Төлем': 'Платеж',
+    'Transfer': 'Перевод',
+    'Аудару': 'Перевод',
+    'Acquiring': 'Покупка',
+    'Сатып алу': 'Покупка',
+    'Withdrawal': 'Снятие',
+    'Қолма-қол ақша алу': 'Снятие',
+    'Replenishment': 'Пополнение',
+    'Толықтыру': 'Пополнение',
+    'Credit payment': 'Платеж по кредиту',
+    'Несие бойынша төлем': 'Платеж по кредиту',
+  };
 
   @override
   ParsedStatement parse(List<String> lines) {
@@ -46,13 +74,13 @@ class FreedomParser implements StatementParser {
     for (final line in lines.take(start)) {
       final s = _summary.firstMatch(line);
       if (s != null) {
-        summary[s.group(1)!] = amountMinorOf(s.group(2)!);
+        summary[_types[s.group(1)!] ?? s.group(1)!] = amountMinorOf(s.group(2)!);
       }
       final a = _account.firstMatch(line);
       if (a != null) {
         closing[a.group(1)!] = amountMinorOf(a.group(2)!);
       }
-      final p = _period.firstMatch(line);
+      final p = _periods.map((r) => r.firstMatch(line)).whereType<RegExpMatch>().firstOrNull;
       if (p != null) {
         from = parseStatementDate(p.group(1)!);
         to = parseStatementDate(p.group(2)!);
@@ -117,7 +145,7 @@ class FreedomParser implements StatementParser {
         date: date,
         amountMinor: amountMinorOf(d.match.group(2)!),
         currency: d.match.group(3)!,
-        bankType: d.match.group(4)!,
+        bankType: _types[d.match.group(4)!] ?? d.match.group(4)!,
         description: collapseSpaces(parts.join(' ')),
       ));
     }

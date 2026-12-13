@@ -143,7 +143,7 @@
   "ratesEmpty": "No rates. Needed only for accounts not in tenge.",
   "importTitle": "Import statement",
   "importPick": "Choose a PDF file",
-  "importBanks": "Kaspi, Halyk and Freedom are supported",
+  "importBanks": "Kaspi and Freedom statements in Kazakh, Russian and English; Halyk in Russian",
   "importIntoAccount": "Import into account",
   "importReading": "Reading the file…",
   "importErrorRead": "Could not read the file. Use a PDF statement with text, not a scan.",
