@@ -25,11 +25,8 @@ jobs:
         run: |
           sed -i 's|<title>[^<]*</title>|<title>Cashelek</title>|; s|content="cashelek"|content="Cashelek"|' web/index.html
           sed -i 's|"name": "[^"]*"|"name": "Cashelek"|; s|"short_name": "[^"]*"|"short_name": "Cashelek"|; s|#0175C2|#0F766E|g' web/manifest.json
-          for size in 192 512; do
-            convert branding/icon-1024.png -resize ${size}x${size} web/icons/Icon-$size.png
-            cp web/icons/Icon-$size.png web/icons/Icon-maskable-$size.png
-          done
-          convert branding/icon-1024.png -resize 64x64 web/favicon.png
+          cp branding/web/Icon-*.png web/icons/
+          cp branding/web/favicon.png web/favicon.png
       - run: flutter pub get
       # The database engine for the browser, in the versions the app uses.
       - name: Add SQLite for the web
