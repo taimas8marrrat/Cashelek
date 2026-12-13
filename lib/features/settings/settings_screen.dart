@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../lock/lock_settings.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/widgets.dart';
@@ -80,6 +81,11 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => _open(context, const AuditScreen()),
           ),
           ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+            child: Text(l10n.lockTitle, style: Theme.of(context).textTheme.titleSmall),
+          ),
+          const _Group([LockSettings()]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
             child: Text(l10n.settingsData, style: Theme.of(context).textTheme.titleSmall),

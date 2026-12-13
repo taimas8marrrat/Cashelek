@@ -228,5 +228,30 @@
       }
     }
   },
-  "settingsAbout": "About and licences"
+  "settingsAbout": "About and licences",
+  "lockTitle": "App lock",
+  "lockEnable": "Turn on PIN",
+  "lockChange": "Change PIN",
+  "lockDisable": "Turn off PIN",
+  "lockBiometric": "Fingerprint or face",
+  "lockEnter": "Enter your PIN",
+  "lockCurrent": "Enter your current PIN",
+  "lockNew": "Choose a PIN",
+  "lockRepeat": "Repeat the PIN",
+  "lockMismatch": "The PINs do not match",
+  "lockWrong": "Wrong PIN",
+  "lockWait": "Too many attempts. Wait {seconds} s",
+  "@lockWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lockForgot": "Forgot your PIN?",
+  "lockEraseText": "The PIN cannot be recovered. You can erase all data in the app and start over, then restore it from a backup if you have one.",
+  "lockErase": "Erase all data",
+  "lockReason": "Unlock Cashelek",
+  "accBankOther": "Another bank",
+  "accBankName": "Bank name"
 }

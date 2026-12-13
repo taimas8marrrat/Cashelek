@@ -1,3 +1,4 @@
+import 'package:cashelek/core/security/app_lock.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -228,5 +229,23 @@ void main() {
     final gap = tester.getTopLeft(buttons.last).dy -
         tester.getBottomLeft(buttons.first).dy;
     expect(gap, greaterThanOrEqualTo(8));
+  });
+
+  testWidgets('a PIN locks the app until it is entered', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await AppLock(prefs).setPin('4071');
+    final saved = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
+
+    await tester.pumpWidget(await _buildApp({...saved, 'language': 'ru'}));
+    await tester.pumpAndSettle();
+    expect(find.text('Введите PIN-код'), findsOneWidget);
+
+    for (final d in ['4', '0', '7', '1']) {
+      await tester.tap(find.byKey(ValueKey('pin$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Введите PIN-код'), findsNothing);
   });
 }

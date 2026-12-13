@@ -228,5 +228,30 @@
       }
     }
   },
-  "settingsAbout": "Қолданба туралы және лицензиялар"
+  "settingsAbout": "Қолданба туралы және лицензиялар",
+  "lockTitle": "Кіруді қорғау",
+  "lockEnable": "PIN-кодты қосу",
+  "lockChange": "PIN-кодты өзгерту",
+  "lockDisable": "PIN-кодты өшіру",
+  "lockBiometric": "Саусақ ізі немесе бет",
+  "lockEnter": "PIN-кодты енгізіңіз",
+  "lockCurrent": "Қазіргі PIN-кодты енгізіңіз",
+  "lockNew": "PIN-код ойлап табыңыз",
+  "lockRepeat": "PIN-кодты қайталаңыз",
+  "lockMismatch": "PIN-кодтар сәйкес келмеді",
+  "lockWrong": "PIN-код қате",
+  "lockWait": "Әрекет тым көп. {seconds} с күтіңіз",
+  "@lockWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lockForgot": "PIN-кодты ұмыттыңыз ба?",
+  "lockEraseText": "PIN-кодты қалпына келтіру мүмкін емес. Қолданбадағы барлық деректерді өшіріп, қайта бастауға болады, сосын сақтық көшірме болса, одан қайтарасыз.",
+  "lockErase": "Барлық деректерді өшіру",
+  "lockReason": "Cashelek-ке кіру",
+  "accBankOther": "Басқа банк",
+  "accBankName": "Банк атауы"
 }

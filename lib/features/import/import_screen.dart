@@ -82,7 +82,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         _preview = preview;
         _canSetOpening = canSetOpening;
         _setOpening = canSetOpening;
-        _accountWarning = account?.bankKey != null && account!.bankKey != bank.name
+        _accountWarning = account != null &&
+                StatementBank.values.any((b) => b.name == account.bankKey) &&
+                account.bankKey != bank.name
             ? l10n.importWrongBank(account.name)
             : null;
       });

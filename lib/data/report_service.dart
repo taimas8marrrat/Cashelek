@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../core/money/money.dart';
 import 'audit.dart';
 import 'db/app_database.dart';
+import 'db/system_categories.dart';
 import 'ledger_service.dart';
 import 'planning_service.dart';
 
@@ -257,6 +258,33 @@ class ReportService {
     return jsonEncode(data);
   }
 
+  /// Deletes everything and brings back the built-in categories.
+  Future<void> eraseAll() {
+    return _db.transaction(() async {
+      await _db.customStatement('PRAGMA defer_foreign_keys = ON');
+      for (final table in _tables) {
+        await _db.delete(table).go();
+      }
+      await seedSystemCategories(_db, _now());
+    });
+  }
+
+  /// Children before parents.
+  List<TableInfo<Table, dynamic>> get _tables => [
+        _db.exchangeRates,
+        _db.deadlines,
+        _db.goalEntries,
+        _db.goals,
+        _db.budgets,
+        _db.userRules,
+        _db.auditLog,
+        _db.transactions,
+        _db.importBatches,
+        _db.categories,
+        _db.accounts,
+        _db.people,
+      ];
+
   /// Replaces all data with the content of a backup made by [exportBackup].
   /// Everything happens in one transaction: a broken file changes nothing.
   Future<void> restoreBackup(String text) async {
@@ -290,21 +318,7 @@ class ReportService {
     try {
       await _db.transaction(() async {
         await _db.customStatement('PRAGMA defer_foreign_keys = ON');
-        final tables = <TableInfo<Table, dynamic>>[
-          _db.exchangeRates,
-          _db.deadlines,
-          _db.goalEntries,
-          _db.goals,
-          _db.budgets,
-          _db.userRules,
-          _db.auditLog,
-          _db.transactions,
-          _db.importBatches,
-          _db.categories,
-          _db.accounts,
-          _db.people,
-        ];
-        for (final table in tables) {
+        for (final table in _tables) {
           await _db.delete(table).go();
         }
         for (final r in list('people')) {

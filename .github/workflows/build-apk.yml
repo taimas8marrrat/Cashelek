@@ -51,6 +51,13 @@ jobs:
         run: |
           sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
+      # Fingerprint and face unlock need this activity type and permission.
+      - name: Allow biometrics
+        run: |
+          activity=$(find android/app/src/main -name MainActivity.kt)
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$activity"
+          grep -q 'FlutterFragmentActivity()' "$activity"
+          sed -i 's/<application/<uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
       - name: Apply launcher icon
         run: cp -r branding/android-res/. android/app/src/main/res/
       - run: flutter pub get

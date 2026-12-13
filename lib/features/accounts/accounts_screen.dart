@@ -71,7 +71,9 @@ String _bankName(String? key) => switch (key) {
       'kaspi' => 'Kaspi',
       'halyk' => 'Halyk',
       'freedom' => 'Freedom',
-      _ => '—',
+      null => '—',
+      // A bank added by hand is stored by its name.
+      _ => key,
     };
 
 String _ownerLabel(AppLocalizations l10n, AccountRow a) => switch (a.ownerKind) {
@@ -89,7 +91,9 @@ class AccountFormScreen extends ConsumerStatefulWidget {
 
 class _AccountFormState extends ConsumerState<AccountFormScreen> {
   static const _currencies = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
-  static const _banks = <String?>[null, 'kaspi', 'halyk', 'freedom'];
+  static const _banks = <String?>[null, 'kaspi', 'halyk', 'freedom', _otherBank];
+  static const _otherBank = 'other';
+  final _customBank = TextEditingController();
   final _name = TextEditingController();
   final _opening = TextEditingController();
   String _currency = 'KZT';
@@ -101,6 +105,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
   void dispose() {
     _name.dispose();
     _opening.dispose();
+    _customBank.dispose();
     super.dispose();
   }
 
@@ -150,7 +155,9 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
             name: _name.text,
             currency: _currency,
             opening: opening,
-            bankKey: _bank,
+            bankKey: _bank != _otherBank
+                ? _bank
+                : (_customBank.text.trim().isEmpty ? null : _customBank.text.trim()),
             ownerKind: _owner,
             ownerPersonId: _owner == OwnerKind.person ? _personId : null,
           );
@@ -191,11 +198,20 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
               for (final b in _banks)
                 DropdownMenuItem(
                   value: b,
-                  child: Text(_bankName(b)),
+                  child: Text(b == _otherBank ? l10n.accBankOther : _bankName(b)),
                 ),
             ],
             onChanged: (v) => setState(() => _bank = v),
           ),
+          if (_bank == _otherBank) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _customBank,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: l10n.accBankName),
+            ),
+          ],
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _currency,

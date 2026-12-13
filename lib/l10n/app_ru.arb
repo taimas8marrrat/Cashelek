@@ -235,5 +235,30 @@
       }
     }
   },
-  "settingsAbout": "О приложении и лицензии"
+  "settingsAbout": "О приложении и лицензии",
+  "lockTitle": "Защита входа",
+  "lockEnable": "Включить PIN-код",
+  "lockChange": "Сменить PIN-код",
+  "lockDisable": "Отключить PIN-код",
+  "lockBiometric": "Отпечаток пальца или лицо",
+  "lockEnter": "Введите PIN-код",
+  "lockCurrent": "Введите текущий PIN-код",
+  "lockNew": "Придумайте PIN-код",
+  "lockRepeat": "Повторите PIN-код",
+  "lockMismatch": "PIN-коды не совпали",
+  "lockWrong": "Неверный PIN-код",
+  "lockWait": "Слишком много попыток. Подождите {seconds} с",
+  "@lockWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lockForgot": "Забыли PIN-код?",
+  "lockEraseText": "Восстановить PIN-код нельзя. Можно стереть все данные в приложении и начать заново, затем вернуть их из резервной копии, если она есть.",
+  "lockErase": "Стереть все данные",
+  "lockReason": "Вход в Cashelek",
+  "accBankOther": "Другой банк",
+  "accBankName": "Название банка"
 }
