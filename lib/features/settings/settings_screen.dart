@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -109,7 +110,7 @@ class SettingsScreen extends ConsumerWidget {
           ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Text(l10n.settingsLocalNote, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(kIsWeb ? l10n.settingsWebNote : l10n.settingsLocalNote, style: Theme.of(context).textTheme.bodySmall),
           ),
           _Group([
           ListTile(

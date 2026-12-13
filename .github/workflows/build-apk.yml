@@ -63,8 +63,26 @@ jobs:
       - run: flutter pub get
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_VERSION=0.2.${{ github.run_number }}
-      - name: Name the APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk Cashelek.apk
+      # With the owner's key (repository secrets) every build can update the
+      # installed app. Without it the APK has a one-off debug signature.
+      - name: Sign and name the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No signing key: this APK cannot update an installed app."
+            cp "$apk" Cashelek.apk
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.p12"
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-key-alias cashelek \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+              --out Cashelek.apk "$apk"
+            "$tools/apksigner" verify --print-certs Cashelek.apk
+            rm "$RUNNER_TEMP/key.p12"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: cashelek-apk

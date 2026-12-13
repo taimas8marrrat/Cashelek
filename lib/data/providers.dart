@@ -9,7 +9,14 @@ import 'planning_service.dart';
 import 'report_service.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase(driftDatabase(name: 'cashelek'));
+  final db = AppDatabase(driftDatabase(
+    name: 'cashelek',
+    // Used by the web version only; the files are added by the web build.
+    web: DriftWebOptions(
+      sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+      driftWorker: Uri.parse('drift_worker.js'),
+    ),
+  ));
   ref.onDispose(db.close);
   return db;
 });

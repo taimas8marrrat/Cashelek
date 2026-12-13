@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pdfrx/pdfrx.dart';
 
 import 'pdf_layout.dart';
@@ -6,7 +8,7 @@ import 'pdf_layout.dart';
 /// (see [rebuildLayoutLines]). Scanned PDFs without a text layer give
 /// no lines.
 abstract class PdfTextExtractor {
-  Future<List<String>> extractLines(String path);
+  Future<List<String>> extractLines(Uint8List bytes);
 }
 
 class PdfrxTextExtractor implements PdfTextExtractor {
@@ -15,12 +17,12 @@ class PdfrxTextExtractor implements PdfTextExtractor {
   static bool _ready = false;
 
   @override
-  Future<List<String>> extractLines(String path) async {
+  Future<List<String>> extractLines(Uint8List bytes) async {
     if (!_ready) {
       await pdfrxFlutterInitialize();
       _ready = true;
     }
-    final document = await PdfDocument.openFile(path);
+    final document = await PdfDocument.openData(bytes);
     try {
       final pages = <List<LayoutChar>>[];
       for (final page in document.pages) {

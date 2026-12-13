@@ -1,0 +1,63 @@
+# Web version (for iPhone): built on every push, published to GitHub Pages
+# when started by hand.
+name: web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate web project
+        run: flutter create --platforms=web --project-name cashelek .
+      - name: Name and icons
+        run: |
+          sed -i 's|<title>[^<]*</title>|<title>Cashelek</title>|; s|content="cashelek"|content="Cashelek"|' web/index.html
+          sed -i 's|"name": "[^"]*"|"name": "Cashelek"|; s|"short_name": "[^"]*"|"short_name": "Cashelek"|; s|#0175C2|#0F766E|g' web/manifest.json
+          for size in 192 512; do
+            convert branding/icon-1024.png -resize ${size}x${size} web/icons/Icon-$size.png
+            cp web/icons/Icon-$size.png web/icons/Icon-maskable-$size.png
+          done
+          convert branding/icon-1024.png -resize 64x64 web/favicon.png
+      - run: flutter pub get
+      # The database engine for the browser, in the versions the app uses.
+      - name: Add SQLite for the web
+        run: |
+          version() { awk -v p="  $1:" '$0==p{f=1} f&&/version:/{gsub(/"/,"",$2);print $2;exit}' pubspec.lock; }
+          curl -fsSL -o web/sqlite3.wasm "https://github.com/simolus3/sqlite3.dart/releases/download/sqlite3-$(version sqlite3)/sqlite3.wasm"
+          curl -fsSL -o web/drift_worker.js "https://github.com/simolus3/drift/releases/download/drift-$(version drift)/drift_worker.js"
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --dart-define=APP_VERSION=0.2.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cashelek-web
+          path: build/web
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: build/web
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

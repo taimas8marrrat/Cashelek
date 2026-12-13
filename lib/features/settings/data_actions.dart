@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -19,6 +21,14 @@ String _stamp() {
 }
 
 Future<void> _shareText(String fileName, String content) async {
+  if (kIsWeb) {
+    // No file system in the browser: it shares or downloads the bytes.
+    await Share.shareXFiles(
+      [XFile.fromData(utf8.encode(content), mimeType: 'text/plain')],
+      fileNameOverrides: [fileName],
+    );
+    return;
+  }
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/$fileName');
   await file.writeAsString(content);
@@ -60,9 +70,9 @@ Future<void> backupAction(BuildContext context, WidgetRef ref) async {
 
 Future<void> restoreAction(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  final picked = await FilePicker.platform.pickFiles(type: FileType.any);
-  final path = picked?.files.single.path;
-  if (path == null || !context.mounted) {
+  final picked = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
+  final bytes = picked?.files.single.bytes;
+  if (bytes == null || !context.mounted) {
     return;
   }
   final ok = await confirm(
@@ -75,7 +85,7 @@ Future<void> restoreAction(BuildContext context, WidgetRef ref) async {
     return;
   }
   try {
-    final text = await File(path).readAsString();
+    final text = utf8.decode(bytes, allowMalformed: true);
     await ref.read(reportServiceProvider).restoreBackup(text);
     ref.bump();
     if (context.mounted) {

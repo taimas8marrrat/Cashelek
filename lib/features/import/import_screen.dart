@@ -49,9 +49,11 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['pdf'],
+      // Bytes work both on the phone and in the browser.
+      withData: true,
     );
-    final path = picked?.files.single.path;
-    if (path == null) {
+    final bytes = picked?.files.single.bytes;
+    if (bytes == null) {
       return;
     }
     setState(() {
@@ -61,7 +63,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       _result = null;
     });
     try {
-      final lines = await ref.read(pdfTextExtractorProvider).extractLines(path);
+      final lines = await ref.read(pdfTextExtractorProvider).extractLines(bytes);
       if (lines.isEmpty) {
         throw const StatementParseException('empty');
       }

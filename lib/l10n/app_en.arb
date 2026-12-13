@@ -253,5 +253,6 @@
   "lockErase": "Erase all data",
   "lockReason": "Unlock Cashelek",
   "accBankOther": "Another bank",
-  "accBankName": "Bank name"
+  "accBankName": "Bank name",
+  "settingsWebNote": "Data is kept only in this browser. Clearing site data deletes it, so back it up regularly."
 }
