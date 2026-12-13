@@ -12,7 +12,7 @@ class FreedomParser implements StatementParser {
   StatementBank get bank => StatementBank.freedom;
 
   static final _row = RegExp(
-    r'^\s*(\d{2}\.\d{2}\.\d{4})\s+([+-]\d[\d,]*\.\d{2})\s*[₸$]\s+([A-Z]{3})\s+'
+    r'^\s*(\d{2}\.\d{2}\.\d{4})\s+([+-]\d[\d,]*\.\d{2})\s*[^\s\d]{0,3}\s+([A-Z]{3})\s+'
     r'(Платеж по кредиту|\S+)(?:\s{2,}(\S.*?))?\s*$',
   );
   static final _tableHeader = RegExp(r'^\s*Дата\s+Сумма\s+Валюта\s+Операция\s+Детали');

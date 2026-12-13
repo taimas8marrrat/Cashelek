@@ -30,6 +30,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   List<LinkSuggestion> _links = const [];
   bool _busy = false;
   String? _error;
+  bool _setOpening = true;
+  bool _canSetOpening = false;
+  String? _accountWarning;
 
   @override
   void initState() {
@@ -68,13 +71,30 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         return;
       }
       final statement = parseStatement(lines, bank: bank);
-      final preview = await ref.read(importServiceProvider).preview(statement, accountId);
-      setState(() => _preview = preview);
+      final service = ref.read(importServiceProvider);
+      final preview = await service.preview(statement, accountId);
+      final account = (ref.read(accountsProvider).valueOrNull ?? const [])
+          .where((a) => a.account.id == accountId)
+          .firstOrNull
+          ?.account;
+      final canSetOpening = await service.canSetOpening(accountId, statement);
+      setState(() {
+        _preview = preview;
+        _canSetOpening = canSetOpening;
+        _setOpening = canSetOpening;
+        _accountWarning = account?.bankKey != null && account!.bankKey != bank.name
+            ? l10n.importWrongBank(account.name)
+            : null;
+      });
     } on StatementParseException {
       setState(() => _error = l10n.importErrorRead);
     } catch (e) {
       setState(() => _error = l10n.importErrorRead);
     } finally {
+      // The picker keeps a copy of the statement in the app cache.
+      try {
+        await FilePicker.platform.clearTemporaryFiles();
+      } catch (_) {}
       if (mounted) {
         setState(() => _busy = false);
       }
@@ -92,9 +112,25 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   Future<void> _commit() async {
     final l10n = AppLocalizations.of(context);
+    final preview = _preview;
+    if (preview == null || _busy) {
+      return;
+    }
+    if (!preview.statement.reconciled) {
+      final ok = await confirm(
+        context,
+        l10n.importMismatchConfirm,
+        l10n.actionContinue,
+        l10n.actionCancel,
+      );
+      if (!ok) {
+        return;
+      }
+    }
+    setState(() => _busy = true);
     try {
       final service = ref.read(importServiceProvider);
-      final result = await service.commit(_preview!);
+      final result = await service.commit(preview, setOpening: _setOpening);
       ref.bump();
       final links = await service.suggestLinks(batchId: result.batchId);
       setState(() {
@@ -105,6 +141,26 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       if (mounted) {
         showMessage(context, l10n.importDone(result.imported));
       }
+    } catch (e) {
+      if (mounted) {
+        showError(context, e);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _undoEarlier(ImportBatchRow batch) async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(context, l10n.importUndoConfirm, l10n.importUndo, l10n.actionCancel);
+    if (!ok) {
+      return;
+    }
+    try {
+      await ref.read(importServiceProvider).undoBatch(batch.id);
+      ref.bump();
     } catch (e) {
       if (mounted) {
         showError(context, e);
@@ -162,7 +218,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: FilledButton(
-                  onPressed: preview.rows.any((r) => r.include && r.status == ImportRowStatus.fresh)
+                  onPressed: !_busy && preview.rows.any((r) => r.include && r.status == ImportRowStatus.fresh)
                       ? _commit
                       : null,
                   child: Text(l10n.importCommit(
@@ -220,6 +276,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                   ),
                 if (preview != null) ..._previewBody(context, preview, categories),
                 if (_result != null) ..._resultBody(context, accounts),
+                if (preview == null && _result == null) ..._history(context, accounts),
               ],
             ),
     );
@@ -238,8 +295,23 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       const SizedBox(height: 16),
       Text(l10n.importFound(preview.rows.length), style: theme.textTheme.titleMedium),
       if (preview.duplicateCount > 0) Text(l10n.importDuplicates(preview.duplicateCount)),
+      if (preview.rows.any((r) => r.matchesManual))
+        Text(l10n.importManualMatches(preview.rows.where((r) => r.matchesManual).length)),
+      if (_accountWarning != null)
+        Text(_accountWarning!, style: TextStyle(color: theme.colorScheme.error)),
+      if (_canSetOpening)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(l10n.importSetOpening(
+            formatMoney(context, preview.statement.openingMinor!, currency),
+          )),
+          value: _setOpening,
+          onChanged: (v) => setState(() => _setOpening = v ?? false),
+        ),
       if (preview.needsCategoryCount > 0) Text(l10n.importNeedCategory(preview.needsCategoryCount)),
       const SizedBox(height: 8),
+      if (s.checks.isNotEmpty)
       Card(
         color: s.reconciled
             ? context.appColors.incomeContainer
@@ -293,6 +365,12 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       ImportRowStatus.otherCurrency => StatusBadge(
           icon: Icons.currency_exchange,
           label: l10n.importOtherCurrency,
+          color: colors.warning,
+          background: colors.warningContainer,
+        ),
+      ImportRowStatus.fresh when r.matchesManual => StatusBadge(
+          icon: Icons.copy_outlined,
+          label: l10n.importAlreadyEntered,
           color: colors.warning,
           background: colors.warningContainer,
         ),
@@ -371,7 +449,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     v == null ? r.copyWith(clearCategory: true) : r.copyWith(categoryId: v),
                   ),
                 ),
-                if (r.categoryId != null && !r.ruleId.startsWith('user:'))
+                if (r.categoryId != null &&
+                    (!r.ruleId.startsWith('user:') || r.categoryId != r.ruleCategoryId))
                   CheckboxListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
@@ -387,6 +466,64 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       ),
     );
   }
+
+  List<Widget> _history(BuildContext context, List<AccountWithBalance> accounts) {
+    final l10n = AppLocalizations.of(context);
+    final batches = (ref.watch(importBatchesProvider).valueOrNull ?? const [])
+        .where((b) => b.undoneAt == null)
+        .toList();
+    if (batches.isEmpty) {
+      return const [];
+    }
+    final nameOf = {for (final a in accounts) a.account.id: a.account.name};
+    return [
+      const SizedBox(height: 24),
+      Text(l10n.importHistory, style: Theme.of(context).textTheme.titleSmall),
+      for (final b in batches)
+        Card(
+          child: ListTile(
+            title: Text('${nameOf[b.accountId] ?? '—'} · ${l10n.importFound(b.rowCount)}'),
+            subtitle: Text(formatDay(context, b.importedAt)),
+            trailing: IconButton(
+              tooltip: l10n.importUndo,
+              icon: const Icon(Icons.undo),
+              onPressed: () => _undoEarlier(b),
+            ),
+          ),
+        ),
+      TextButton.icon(
+        icon: const Icon(Icons.swap_horiz),
+        label: Text(l10n.importFindLinks),
+        onPressed: () async {
+          final links = await ref.read(importServiceProvider).suggestLinks();
+          if (!mounted) {
+            return;
+          }
+          if (links.isEmpty) {
+            showMessage(this.context, l10n.importNoLinks);
+          }
+          setState(() => _links = links);
+        },
+      ),
+      ..._linkCards(context),
+    ];
+  }
+
+  List<Widget> _linkCards(BuildContext context) => [
+        for (final s in _links)
+          Card(
+            child: ListTile(
+              title: Text('${s.outAccountName} → ${s.inAccountName}'),
+              subtitle: Text(
+                '${formatDay(context, s.date)} · ${formatMoney(context, s.amountMinor, s.currency)}',
+              ),
+              trailing: TextButton(
+                onPressed: () => _link(s),
+                child: Text(AppLocalizations.of(context).importLinkAction),
+              ),
+            ),
+          ),
+      ];
 
   List<Widget> _resultBody(BuildContext context, List<AccountWithBalance> accounts) {
     final l10n = AppLocalizations.of(context);
@@ -404,19 +541,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       if (_links.isNotEmpty) ...[
         const SizedBox(height: 24),
         Text(l10n.importLinksTitle, style: theme.textTheme.titleSmall),
-        for (final s in _links)
-          Card(
-            child: ListTile(
-              title: Text('${s.outAccountName} → ${s.inAccountName}'),
-              subtitle: Text(
-                '${formatDay(context, s.date)} · ${formatMoney(context, s.amountMinor, s.currency)}',
-              ),
-              trailing: TextButton(
-                onPressed: () => _link(s),
-                child: Text(l10n.importLinkAction),
-              ),
-            ),
-          ),
+        ..._linkCards(context),
       ],
     ];
   }

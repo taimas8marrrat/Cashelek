@@ -6,6 +6,16 @@ import 'statement_models.dart';
 /// Recognizes the bank from the header of the statement (first 40 lines).
 StatementBank? detectBank(List<String> lines) {
   final head = lines.take(40).join('\n').toLowerCase();
+  // The bank code in the header is the same in every language.
+  if (head.contains('ksnvkzka')) {
+    return StatementBank.freedom;
+  }
+  if (head.contains('hsbkkzkx')) {
+    return StatementBank.halyk;
+  }
+  if (head.contains('caspkzka')) {
+    return StatementBank.kaspi;
+  }
   if (head.contains('фридом') || head.contains('freedom') || head.contains('bankffin')) {
     return StatementBank.freedom;
   }

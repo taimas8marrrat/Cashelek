@@ -76,6 +76,13 @@ final monthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
   return ref.watch(reportServiceProvider).monthSummary(month);
 });
 
+/// The home screen always shows the current month, whatever month is picked
+/// in lists and reports.
+final currentMonthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
+  ref.watch(revisionProvider);
+  return ref.watch(reportServiceProvider).monthSummary(DateTime.now());
+});
+
 final totalBalanceProvider =
     FutureProvider<({int totalMinor, Set<String> missingRates})>((ref) async {
   ref.watch(revisionProvider);

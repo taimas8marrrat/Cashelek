@@ -99,6 +99,10 @@ class _BudgetsTab extends ConsumerWidget {
     final options = categories
         .where((c) => c.kind == CategoryKind.expense && (current != null || !used.contains(c.id)))
         .toList();
+    if (options.isEmpty) {
+      showMessage(context, l10n.budgetAllSet);
+      return;
+    }
     int? categoryId = current?.category.id ?? options.firstOrNull?.id;
     final limit = TextEditingController(
       text: current == null ? '' : '${current.limitMinor ~/ 100}',
@@ -107,11 +111,13 @@ class _BudgetsTab extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: Text(l10n.budgetNew),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<int>(
+                isExpanded: true,
                 value: categoryId,
                 decoration: InputDecoration(labelText: l10n.opCategory),
                 items: [
@@ -137,7 +143,6 @@ class _BudgetsTab extends ConsumerWidget {
       ),
     );
     final amount = Money.tryParse(limit.text);
-    limit.dispose();
     if (action == null || !context.mounted) {
       return;
     }
@@ -182,12 +187,15 @@ class _BudgetCard extends StatelessWidget {
                   Icon(categoryIcon(s.category)),
                   const SizedBox(width: 8),
                   Expanded(child: Text(categoryTitle(l10n, s.category), style: theme.textTheme.titleMedium)),
-                  Text(
-                    s.isOver
-                        ? l10n.budgetOver(formatMoney(context, -s.leftMinor))
-                        : l10n.budgetLeft(formatMoney(context, s.leftMinor)),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: s.isOver ? theme.colorScheme.error : null,
+                  Flexible(
+                    child: Text(
+                      s.isOver
+                          ? l10n.budgetOver(formatMoney(context, -s.leftMinor))
+                          : l10n.budgetLeft(formatMoney(context, s.leftMinor)),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: s.isOver ? theme.colorScheme.error : null,
+                      ),
                     ),
                   ),
                 ],
@@ -292,13 +300,14 @@ class _GoalsTab extends ConsumerWidget {
                         if (g.goal.dueDate != null)
                           Text('${l10n.goalDue}: ${formatDay(context, g.goal.dueDate!)}'),
                         const SizedBox(height: 8),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
                             FilledButton.tonal(
                               onPressed: () => _contribute(context, ref, g, 1),
                               child: Text(l10n.goalAdd),
                             ),
-                            const SizedBox(width: 8),
                             OutlinedButton(
                               onPressed: g.savedMinor == 0 ? null : () => _contribute(context, ref, g, -1),
                               child: Text(l10n.goalWithdraw),
@@ -325,11 +334,12 @@ class _GoalsTab extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: Text(l10n.goalNew),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: name, decoration: InputDecoration(labelText: l10n.goalName)),
+              TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: l10n.goalName)),
               const SizedBox(height: 12),
               MoneyField(controller: target, label: l10n.goalTarget, suffix: '₸'),
               ListTile(
@@ -354,8 +364,6 @@ class _GoalsTab extends ConsumerWidget {
     );
     final goalName = name.text;
     final amount = Money.tryParse(target.text);
-    name.dispose();
-    target.dispose();
     if (ok != true || !context.mounted) {
       return;
     }
@@ -379,6 +387,7 @@ class _GoalsTab extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(sign > 0 ? l10n.goalAdd : l10n.goalWithdraw),
         content: MoneyField(
           controller: controller,
@@ -392,7 +401,6 @@ class _GoalsTab extends ConsumerWidget {
       ),
     );
     final amount = Money.tryParse(controller.text);
-    controller.dispose();
     if (ok != true || !context.mounted) {
       return;
     }
@@ -454,7 +462,7 @@ class _DeadlinesTab extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: title, decoration: InputDecoration(labelText: l10n.dlTitle)),
+                TextField(controller: title, maxLength: 80, decoration: InputDecoration(labelText: l10n.dlTitle)),
                 const SizedBox(height: 12),
                 MoneyField(controller: amount, label: l10n.dlAmount, suffix: '₸'),
                 ListTile(
@@ -486,8 +494,6 @@ class _DeadlinesTab extends ConsumerWidget {
     );
     final text = title.text;
     final money = amount.text.trim().isEmpty ? null : Money.tryParse(amount.text);
-    title.dispose();
-    amount.dispose();
     if (ok != true || !context.mounted) {
       return;
     }
@@ -540,13 +546,35 @@ class DeadlineTile extends ConsumerWidget {
             tooltip: l10n.dlPaid,
             icon: const Icon(Icons.check_circle_outline),
             onPressed: () async {
-              await ref.read(planningServiceProvider).completeDeadline(deadline.id);
-              ref.bump();
+              final planning = ref.read(planningServiceProvider);
+              // The tile may be gone when "undo" is tapped.
+              final revision = ref.read(revisionProvider.notifier);
+              await planning.completeDeadline(deadline.id);
+              revision.state++;
+              if (context.mounted) {
+                showMessage(
+                  context,
+                  l10n.dlMarkedPaid,
+                  action: SnackBarAction(
+                    label: l10n.actionUndo,
+                    onPressed: () async {
+                      await planning.reopenDeadline(deadline);
+                      revision.state++;
+                    },
+                  ),
+                );
+              }
             },
           ),
         ],
       ),
-      onLongPress: () async {
+      onTap: () => _remove(context, ref),
+      onLongPress: () => _remove(context, ref),
+    );
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
         final ok = await confirm(
           context,
           l10n.confirmDelete(deadline.title),
@@ -558,7 +586,5 @@ class DeadlineTile extends ConsumerWidget {
         }
         await ref.read(planningServiceProvider).deleteDeadline(deadline.id);
         ref.bump();
-      },
-    );
   }
 }

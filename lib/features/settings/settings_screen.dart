@@ -8,6 +8,9 @@ import '../reports/reports_screen.dart';
 import 'data_actions.dart';
 import 'lists_screens.dart';
 
+/// Set by the build: see .github/workflows/build-apk.yml.
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -114,6 +117,16 @@ class SettingsScreen extends ConsumerWidget {
                 for (final m in ThemeMode.values) (m, themeName(m)),
               ],
               onSelected: controller.setThemeMode,
+            ),
+          ),
+          ListTile(
+            leading: const IconBadge(icon: Icons.info_outline),
+            title: Text(l10n.settingsAbout),
+            subtitle: const Text(appVersion),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'Cashelek',
+              applicationVersion: appVersion,
             ),
           ),
           ]),

@@ -19,6 +19,7 @@ Future<String?> _askText(
   final result = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: TextField(
         controller: controller,
@@ -34,8 +35,28 @@ Future<String?> _askText(
       ],
     ),
   );
-  controller.dispose();
   return result;
+}
+
+Future<void> _remove(
+  BuildContext context,
+  WidgetRef ref,
+  String name,
+  Future<void> Function() delete,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final ok = await confirm(context, l10n.confirmDelete(name), l10n.actionDelete, l10n.actionCancel);
+  if (!ok) {
+    return;
+  }
+  try {
+    await delete();
+    ref.bump();
+  } catch (e) {
+    if (context.mounted) {
+      showError(context, e);
+    }
+  }
 }
 
 class CategoriesScreen extends ConsumerWidget {
@@ -68,6 +89,18 @@ class CategoriesScreen extends ConsumerWidget {
                 ListTile(
                   leading: Icon(categoryIcon(c)),
                   title: Text(categoryTitle(l10n, c)),
+                  trailing: c.nameKey != null
+                      ? null
+                      : IconButton(
+                          tooltip: l10n.actionDelete,
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _remove(
+                            context,
+                            ref,
+                            categoryTitle(l10n, c),
+                            () => ref.read(ledgerServiceProvider).deleteCategory(c.id),
+                          ),
+                        ),
                 ),
             ],
           ],
@@ -84,6 +117,7 @@ class CategoriesScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: Text(l10n.catNew),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -112,7 +146,6 @@ class CategoriesScreen extends ConsumerWidget {
       ),
     );
     final name = controller.text;
-    controller.dispose();
     if (ok != true || !context.mounted) {
       return;
     }
@@ -158,7 +191,20 @@ class PeopleScreen extends ConsumerWidget {
         builder: (list) => ListView(
           children: [
             for (final p in list)
-              ListTile(leading: const Icon(Icons.person_outline), title: Text(p.name)),
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(p.name),
+                trailing: IconButton(
+                  tooltip: l10n.actionDelete,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _remove(
+                    context,
+                    ref,
+                    p.name,
+                    () => ref.read(ledgerServiceProvider).deletePerson(p.id),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -196,6 +242,12 @@ class RatesScreen extends ConsumerWidget {
                         title: Text(r.currency),
                         trailing: Text('${formatRateMicro(r.rateMicro)} ₸'),
                         onTap: () => _edit(context, ref, r),
+                        onLongPress: () => _remove(
+                          context,
+                          ref,
+                          r.currency,
+                          () => ref.read(planningServiceProvider).deleteRate(r.currency),
+                        ),
                       ),
                   ],
                 );
@@ -216,6 +268,7 @@ class RatesScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(l10n.ratesTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -238,8 +291,6 @@ class RatesScreen extends ConsumerWidget {
     );
     final currency = code.text;
     final micro = parseRateMicro(value.text);
-    code.dispose();
-    value.dispose();
     if (ok != true || !context.mounted) {
       return;
     }

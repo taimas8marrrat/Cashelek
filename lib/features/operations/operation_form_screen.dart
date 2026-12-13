@@ -49,6 +49,12 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
   DateTime _date = DateTime.now();
   TransactionRow? _pair;
   bool _loaded = false;
+  bool _saving = false;
+
+  /// Same-currency transfer without a fee: the received amount follows the
+  /// sent one.
+  bool _receivedFollows = false;
+  bool _linked = false;
 
   bool get _editing => widget.transaction != null;
   bool get _isTransfer => _kind == _Kind.transfer;
@@ -91,15 +97,23 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         .get();
     final out = legs.firstWhere((t) => t.type == TxType.transferOut);
     final incoming = legs.firstWhere((t) => t.type == TxType.transferIn);
+    final link = await (db.select(db.auditLog)
+          ..where((a) =>
+              a.entityType.equals('transfer') &
+              a.entityRef.equals(tx.transferGroupId!) &
+              a.action.equals('link')))
+        .get();
     if (!mounted) {
       return;
     }
     setState(() {
+      _linked = link.isNotEmpty;
       _accountId = out.accountId;
       _toAccountId = incoming.accountId;
       _amount.text = _plain(out.amountMinor);
       _received.text = _plain(incoming.amountMinor);
       _pair = tx.type == TxType.transferOut ? incoming : out;
+      _receivedFollows = out.amountMinor == incoming.amountMinor;
       _loaded = true;
     });
   }
@@ -116,6 +130,11 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
   }
 
   Future<void> _save() async {
+    // A second tap must not create a second operation.
+    if (_saving) {
+      return;
+    }
+    _saving = true;
     final l10n = AppLocalizations.of(context);
     final ledger = ref.read(ledgerServiceProvider);
     final amount = readMoney(_amount);
@@ -129,7 +148,13 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         if (from == null || to == null) {
           throw const _Invalid();
         }
-        final received = readMoney(_received);
+        final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+        String? currencyOf(int id) =>
+            accounts.where((a) => a.account.id == id).firstOrNull?.account.currency;
+        final sameCurrency = currencyOf(from) == currencyOf(to);
+        final received = !_editing && sameCurrency
+            ? null
+            : (_receivedFollows && sameCurrency ? amount : readMoney(_received));
         if (_editing) {
           await ledger.updateTransfer(
             widget.transaction!.transferGroupId!,
@@ -176,8 +201,26 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         Navigator.of(context).pop();
       }
     } on _Invalid {
+      _saving = false;
       if (mounted) {
         showMessage(context, l10n.errInvalidAmount);
+      }
+    } catch (e) {
+      _saving = false;
+      if (mounted) {
+        showError(context, e);
+      }
+    }
+  }
+
+  Future<void> _unlink() async {
+    try {
+      await ref
+          .read(importServiceProvider)
+          .unlinkTransfer(widget.transaction!.transferGroupId!);
+      ref.bump();
+      if (mounted) {
+        Navigator.of(context).pop();
       }
     } catch (e) {
       if (mounted) {
@@ -190,6 +233,8 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
     final l10n = AppLocalizations.of(context);
     final tx = widget.transaction!;
     final ledger = ref.read(ledgerServiceProvider);
+    // Taken now: the screen is gone when "undo" is tapped.
+    final revision = ref.read(revisionProvider.notifier);
     await ledger.deleteTransaction(tx.id);
     ref.bump();
     if (!mounted) {
@@ -205,7 +250,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
           label: l10n.actionUndo,
           onPressed: () async {
             await ledger.restoreTransaction(tx.id);
-            ref.bump();
+            revision.state++;
           },
         ),
       ));
@@ -216,6 +261,9 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
     final l10n = AppLocalizations.of(context);
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
     final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
+    if (!_editing && _accountId == null && accounts.isNotEmpty) {
+      _accountId = accounts.first.account.id;
+    }
     final fromAccount = accounts
         .map((a) => a.account)
         .where((a) => a.id == _accountId)
@@ -238,6 +286,12 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
       appBar: AppBar(
         title: Text(_editing ? l10n.opEdit : l10n.opNew),
         actions: [
+          if (_linked)
+            IconButton(
+              tooltip: l10n.opUnlink,
+              icon: const Icon(Icons.link_off),
+              onPressed: _unlink,
+            ),
           if (_editing)
             IconButton(
               tooltip: l10n.actionDelete,
@@ -272,6 +326,11 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                           const SizedBox(height: 16),
                           TextField(
                             controller: _amount,
+                            onChanged: (v) {
+                              if (_receivedFollows) {
+                                _received.text = v;
+                              }
+                            },
                             autofocus: !_editing,
                             textAlign: TextAlign.center,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -315,6 +374,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                               const SizedBox(height: 12),
                               MoneyField(
                                 controller: _received,
+                                onChanged: (_) => _receivedFollows = false,
                                 label: l10n.opReceived,
                                 suffix: toAccount == null ? null : currencySymbol(toAccount.currency),
                               ),

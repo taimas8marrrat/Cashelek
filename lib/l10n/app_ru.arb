@@ -181,10 +181,59 @@
   "settingsRestored": "Данные восстановлены",
   "settingsLocalNote": "Данные хранятся только на этом телефоне. Делайте резервные копии.",
   "confirmDelete": "Удалить «{name}»?",
-  "@confirmDelete": {"placeholders": {"name": {"type": "String"}}},
+  "@confirmDelete": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "importStatusNew": "Новая",
   "importStepFile": "Файл",
   "importStepReview": "Проверка",
   "importStepResult": "Результат",
-  "accBank": "Банк"
+  "accBank": "Банк",
+  "opUnlink": "Разъединить перевод",
+  "errOwnerRequired": "Выберите человека",
+  "errPersonInUse": "Этот человек указан владельцем счёта",
+  "budgetAllSet": "Лимиты уже заданы для всех категорий",
+  "dlMarkedPaid": "Отмечено как оплаченное",
+  "auditAccount": "Счёт",
+  "auditOperation": "Операция",
+  "auditRule": "Правило категории",
+  "auditCreated": "добавлено",
+  "auditChanged": "изменено",
+  "auditDeleted": "удалено",
+  "auditRestored": "восстановлено",
+  "importWrongBank": "Это выписка другого банка, чем у счёта «{name}». Проверьте выбор.",
+  "@importWrongBank": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importMismatchConfirm": "Суммы выписки не сошлись: часть операций могла прочитаться неверно. Всё равно импортировать?",
+  "importUndoConfirm": "Удалить все операции этого импорта?",
+  "importHistory": "Прошлые импорты",
+  "importFindLinks": "Найти переводы между счетами",
+  "importNoLinks": "Подходящих пар нет",
+  "importManualMatches": "Уже внесены вручную (не отмечены): {count}",
+  "@importManualMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importAlreadyEntered": "Уже внесена?",
+  "importSetOpening": "Задать начальный остаток счёта: {amount}",
+  "@importSetOpening": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAbout": "О приложении и лицензии"
 }

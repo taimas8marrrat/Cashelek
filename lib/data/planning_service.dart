@@ -337,6 +337,7 @@ class PlanningService {
               currency: currency,
               dueDate: DateTime(dueDate.year, dueDate.month, dueDate.day),
               repeatMonthly: Value(repeatMonthly),
+              repeatDay: Value(repeatMonthly ? dueDate.day : null),
               createdAt: now,
             ),
           );
@@ -362,7 +363,14 @@ class PlanningService {
       }
       final now = _now();
       if (row.repeatMonthly) {
-        final next = DateTime(row.dueDate.year, row.dueDate.month + 1, row.dueDate.day);
+        final day = row.repeatDay ?? row.dueDate.day;
+        // Day 0 of the month after is the last day of the next month.
+        final last = DateTime(row.dueDate.year, row.dueDate.month + 2, 0).day;
+        final next = DateTime(
+          row.dueDate.year,
+          row.dueDate.month + 1,
+          day < last ? day : last,
+        );
         await (_db.update(_db.deadlines)..where((d) => d.id.equals(id)))
             .write(DeadlinesCompanion(dueDate: Value(next)));
         await writeAudit(_db, now, 'deadline', '$id', 'done', {
@@ -373,6 +381,26 @@ class PlanningService {
             .write(DeadlinesCompanion(doneAt: Value(now)));
         await writeAudit(_db, now, 'deadline', '$id', 'done', const {});
       }
+    });
+  }
+
+  /// Takes back "paid": [before] is the deadline as it was.
+  Future<void> reopenDeadline(DeadlineRow before) {
+    return _db.transaction(() async {
+      await (_db.update(_db.deadlines)..where((d) => d.id.equals(before.id))).write(
+        DeadlinesCompanion(
+          dueDate: Value(before.dueDate),
+          doneAt: const Value(null),
+        ),
+      );
+      await writeAudit(_db, _now(), 'deadline', '${before.id}', 'restore', const {});
+    });
+  }
+
+  Future<void> deleteRate(String currency) {
+    return _db.transaction(() async {
+      await (_db.delete(_db.exchangeRates)..where((r) => r.currency.equals(currency))).go();
+      await writeAudit(_db, _now(), 'rate', currency, 'delete', const {});
     });
   }
 

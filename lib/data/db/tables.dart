@@ -74,6 +74,9 @@ class Transactions extends Table {
       integer().nullable().references(Categories, #id)();
   TextColumn get note => text().withDefault(const Constant(''))();
   TextColumn get transferGroupId => text().nullable()();
+
+  /// A balance correction: changes the balance but is not income or expense.
+  BoolColumn get isAdjustment => boolean().withDefault(const Constant(false))();
   IntColumn get forPersonId =>
       integer().nullable().references(People, #id)();
 
@@ -176,6 +179,10 @@ class Deadlines extends Table {
   DateTimeColumn get dueDate => dateTime()();
   BoolColumn get repeatMonthly =>
       boolean().withDefault(const Constant(false))();
+
+  /// Day of month a monthly deadline is meant for (31 stays 31 after
+  /// February).
+  IntColumn get repeatDay => integer().nullable()();
   DateTimeColumn get doneAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

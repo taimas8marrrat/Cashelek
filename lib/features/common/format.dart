@@ -18,7 +18,8 @@ String formatMoney(BuildContext context, int minor, [String currency = 'KZT']) {
 
 String formatDay(BuildContext context, DateTime date) {
   final locale = Localizations.localeOf(context).toString();
-  return DateFormat('d MMMM', locale).format(date);
+  final pattern = date.year == DateTime.now().year ? 'd MMMM' : 'd MMMM y';
+  return DateFormat(pattern, locale).format(date);
 }
 
 String formatMonth(BuildContext context, DateTime month) {
@@ -97,6 +98,10 @@ IconData categoryIcon(CategoryRow? category) =>
 String errorMessage(AppLocalizations l10n, Object error) {
   if (error is LedgerException) {
     switch (error.code) {
+      case 'ownerRequired':
+        return l10n.errOwnerRequired;
+      case 'personInUse':
+        return l10n.errPersonInUse;
       case 'invalidName':
         return l10n.errInvalidName;
       case 'invalidAmount':

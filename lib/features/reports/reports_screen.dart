@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/money/money.dart';
 import '../../data/db/app_database.dart';
 import '../../data/queries.dart';
 import '../../data/report_service.dart';
@@ -89,7 +90,8 @@ class _Section extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(title, style: theme.textTheme.titleMedium),
+            Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+            const SizedBox(width: 8),
             Text(formatMoney(context, total), style: theme.textTheme.titleMedium),
           ],
         ),
@@ -103,7 +105,10 @@ class _Section extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(categoryTitle(l10n, r.categoryId == null ? null : categoryOf[r.categoryId])),
+                    Expanded(
+                      child: Text(categoryTitle(l10n, r.categoryId == null ? null : categoryOf[r.categoryId])),
+                    ),
+                    const SizedBox(width: 8),
                     Text(formatMoney(context, r.totalMinor)),
                   ],
                 ),
@@ -141,14 +146,42 @@ class AuditScreen extends ConsumerWidget {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, i) {
               final r = rows[i];
-              final details = _short(r.detailsJson);
+              final entity = switch (r.entityType) {
+                'account' => l10n.auditAccount,
+                'transaction' => l10n.auditOperation,
+                'transfer' => l10n.opTransfer,
+                'category' => l10n.opCategory,
+                'person' => l10n.personName,
+                'import' => l10n.importTitle,
+                'budget' => l10n.tabBudgets,
+                'goal' => l10n.tabGoals,
+                'deadline' => l10n.tabDeadlines,
+                'rule' => l10n.auditRule,
+                'rate' => l10n.ratesTitle,
+                'backup' => l10n.settingsBackup,
+                _ => r.entityType,
+              };
+              final action = switch (r.action) {
+                'create' => l10n.auditCreated,
+                'update' => l10n.auditChanged,
+                'delete' => l10n.auditDeleted,
+                'restore' => l10n.auditRestored,
+                'reconcile' => l10n.accReconcile,
+                'link' => l10n.importLinkAction,
+                'unlink' => l10n.opUnlink,
+                'done' => l10n.dlPaid,
+                _ => r.action,
+              };
+              final details = _short(context, r.detailsJson);
+              String two(int v) => v.toString().padLeft(2, '0');
+              final t = r.createdAt;
               return ListTile(
                 dense: true,
-                title: Text('${r.entityType} #${r.entityRef} · ${r.action}'),
+                title: Text('$entity · $action'),
                 subtitle: details.isEmpty ? null : Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
                 trailing: Text(
-                  '${r.createdAt.day.toString().padLeft(2, '0')}.${r.createdAt.month.toString().padLeft(2, '0')} '
-                  '${r.createdAt.hour.toString().padLeft(2, '0')}:${r.createdAt.minute.toString().padLeft(2, '0')}',
+                  '${two(t.day)}.${two(t.month)}.${t.year}\n${two(t.hour)}:${two(t.minute)}',
+                  textAlign: TextAlign.end,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               );
@@ -159,15 +192,22 @@ class AuditScreen extends ConsumerWidget {
     );
   }
 
-  String _short(String json) {
+  /// Name and amount of a change, without internal field names.
+  String _short(BuildContext context, String json) {
     try {
       final data = jsonDecode(json);
-      if (data is Map && data.isNotEmpty) {
-        return data.entries.map((e) => '${e.key}: ${e.value}').join(', ');
+      if (data is! Map) {
+        return '';
       }
+      final amount = data['amountMinor'] ?? data['targetMinor'] ?? data['fromMinor'];
+      final money = amount is Map ? amount['to'] : amount;
+      final text = data['name'] ?? data['title'] ?? data['note'] ?? data['matchKey'];
+      return [
+        if (text is String && text.isNotEmpty) text,
+        if (money is int) Money(money).format(locale: Localizations.localeOf(context).toString(), symbol: '').trim(),
+      ].join(' · ');
     } on FormatException {
       return '';
     }
-    return '';
   }
 }

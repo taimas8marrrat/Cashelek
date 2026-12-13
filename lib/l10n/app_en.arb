@@ -185,5 +185,48 @@
   "importStepFile": "File",
   "importStepReview": "Review",
   "importStepResult": "Result",
-  "accBank": "Bank"
+  "accBank": "Bank",
+  "opUnlink": "Unlink transfer",
+  "errOwnerRequired": "Choose a person",
+  "errPersonInUse": "This person owns an account",
+  "budgetAllSet": "Every category already has a limit",
+  "dlMarkedPaid": "Marked as paid",
+  "auditAccount": "Account",
+  "auditOperation": "Operation",
+  "auditRule": "Category rule",
+  "auditCreated": "added",
+  "auditChanged": "changed",
+  "auditDeleted": "deleted",
+  "auditRestored": "restored",
+  "importWrongBank": "This statement is from a different bank than \"{name}\". Check your choice.",
+  "@importWrongBank": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importMismatchConfirm": "The statement totals do not match: some rows may be wrong. Import anyway?",
+  "importUndoConfirm": "Delete all operations of this import?",
+  "importHistory": "Past imports",
+  "importFindLinks": "Find transfers between accounts",
+  "importNoLinks": "No matching pairs",
+  "importManualMatches": "Already entered by hand (unchecked): {count}",
+  "@importManualMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importAlreadyEntered": "Already entered?",
+  "importSetOpening": "Set the account opening balance: {amount}",
+  "@importSetOpening": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAbout": "About and licences"
 }

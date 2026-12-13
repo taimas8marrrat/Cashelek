@@ -36,7 +36,15 @@ class ImportDraftRow {
     this.categoryId,
     this.ruleId = 'none',
     this.learnRule = false,
+    this.matchesManual = false,
+    this.ruleCategoryId,
   });
+
+  /// Looks like an operation the user has already entered by hand.
+  final bool matchesManual;
+
+  /// Category the rules proposed, before the user changed it.
+  final int? ruleCategoryId;
 
   final int index;
   final ParsedRow row;
@@ -78,6 +86,8 @@ class ImportDraftRow {
         categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
         ruleId: ruleId,
         learnRule: learnRule ?? this.learnRule,
+        matchesManual: matchesManual,
+        ruleCategoryId: ruleCategoryId,
       );
 }
 
@@ -138,6 +148,13 @@ class LinkSuggestion {
   final bool unique;
 }
 
+/// Hides phone numbers, IIN and account numbers that banks print inside
+/// operation descriptions (often of other people).
+String maskPersonalData(String text) => text
+    .replaceAllMapped(RegExp(r'KZ[0-9A-Z]{14}([0-9A-Z]{4})'), (m) => 'KZ••••${m[1]}')
+    .replaceAll(RegExp(r'(?<![\w])\+?[78][\s(-]?7\d{2}[\s)-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)'), '•••')
+    .replaceAll(RegExp(r'(?<!\d)\d{12}(?!\d)'), '•••');
+
 /// Statement import: preview, commit as one batch, undo, and linking pairs
 /// of operations into transfers. Everything that changes data is written in
 /// one database transaction together with its audit records.
@@ -169,6 +186,35 @@ class ImportService {
             .get())
         .map((t) => t.importHash!)
         .toSet();
+
+    // Entered by hand: the same operation must not be counted twice.
+    final manual = await (_db.select(_db.transactions)
+          ..where((t) =>
+              t.accountId.equals(accountId) &
+              t.importHash.isNull() &
+              t.importBatchId.isNull() &
+              t.isAdjustment.equals(false) &
+              t.deletedAt.isNull()))
+        .get();
+    final matched = <int>{};
+    bool takeManual(ParsedRow row) {
+      for (final t in manual) {
+        final incoming = t.type == TxType.income || t.type == TxType.transferIn;
+        if (matched.contains(t.id) ||
+            incoming != row.isIncome ||
+            t.amountMinor != row.amountMinor.abs()) {
+          continue;
+        }
+        final days = DateTime.utc(t.occurredAt.year, t.occurredAt.month, t.occurredAt.day)
+            .difference(DateTime.utc(row.date.year, row.date.month, row.date.day))
+            .inDays;
+        if (days.abs() <= 1) {
+          matched.add(t.id);
+          return true;
+        }
+      }
+      return false;
+    }
 
     final categories = await _db.select(_db.categories).get();
     final idByKey = {
@@ -225,6 +271,8 @@ class ImportService {
         status = ImportRowStatus.fresh;
       }
 
+      final matchesManual = status == ImportRowStatus.fresh && takeManual(row);
+
       drafts.add(ImportDraftRow(
         index: i,
         row: row,
@@ -234,9 +282,11 @@ class ImportService {
         confidence: confidence,
         hint: hint,
         title: displayTitle(row.description),
-        include: status == ImportRowStatus.fresh,
+        include: status == ImportRowStatus.fresh && !matchesManual,
         categoryId: categoryId,
         ruleId: ruleId,
+        matchesManual: matchesManual,
+        ruleCategoryId: categoryId,
       ));
     }
 
@@ -263,11 +313,30 @@ class ImportService {
     return best;
   }
 
+  /// True when the opening balance of the statement can become the opening
+  /// balance of the account: the account is still empty.
+  Future<bool> canSetOpening(int accountId, ParsedStatement statement) async {
+    if (statement.openingMinor == null) {
+      return false;
+    }
+    final account = await (_db.select(_db.accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+    if (account == null || account.openingMinor != 0) {
+      return false;
+    }
+    final any = await (_db.select(_db.transactions)
+          ..where((t) => t.accountId.equals(accountId) & t.deletedAt.isNull())
+          ..limit(1))
+        .get();
+    return any.isEmpty;
+  }
+
   // ---------------------------------------------------------------- commit
 
   /// Saves the included fresh rows as one batch. Rows keep their bank
   /// description as the note. Returns the batch id for undo.
-  Future<ImportResult> commit(ImportPreview preview) async {
+  Future<ImportResult> commit(ImportPreview preview, {bool setOpening = false}) async {
     final chosen = preview.rows
         .where((r) => r.include && r.status == ImportRowStatus.fresh)
         .toList();
@@ -283,6 +352,29 @@ class ImportService {
         throw const LedgerException('accountNotFound');
       }
       final now = _now();
+
+      // Checked again here: the same preview must not be saved twice.
+      final known = (await (_db.select(_db.transactions)
+                ..where((t) =>
+                    t.accountId.equals(preview.accountId) &
+                    t.importHash.isNotNull() &
+                    t.deletedAt.isNull()))
+              .get())
+          .map((t) => t.importHash)
+          .toSet();
+      chosen.removeWhere((r) => known.contains(r.hash));
+      if (chosen.isEmpty) {
+        throw const LedgerException('nothingToImport');
+      }
+
+      if (setOpening && await canSetOpening(preview.accountId, preview.statement)) {
+        final opening = preview.statement.openingMinor!;
+        await (_db.update(_db.accounts)..where((a) => a.id.equals(preview.accountId)))
+            .write(AccountsCompanion(openingMinor: Value(opening)));
+        await _audit('account', '${preview.accountId}', 'update', {
+          'openingMinor': {'from': account.openingMinor, 'to': opening},
+        });
+      }
 
       final batchId = await _db.into(_db.importBatches).insert(
             ImportBatchesCompanion.insert(
@@ -315,7 +407,7 @@ class ImportService {
                 amountMinor: amount,
                 occurredAt: row.date,
                 categoryId: Value(categoryId),
-                note: Value(row.description),
+                note: Value(maskPersonalData(row.description)),
                 importHash: Value(d.hash),
                 importBatchId: Value(batchId),
                 createdAt: now,
@@ -328,7 +420,7 @@ class ImportService {
           'amountMinor': amount,
           'occurredAt': row.date.toIso8601String(),
           'categoryId': categoryId,
-          'note': row.description,
+          'note': maskPersonalData(row.description),
           'importBatchId': batchId,
         });
 
@@ -428,26 +520,25 @@ class ImportService {
         final group = r.transferGroupId;
         if (group != null) {
           groups.add(group);
-          continue;
         }
+      }
+      // A pair linked with another statement is split first, so that the
+      // other account keeps its operation.
+      for (final group in groups) {
+        final legs = await (_db.select(_db.transactions)
+              ..where((t) => t.transferGroupId.equals(group) & t.deletedAt.isNull()))
+            .get();
+        if (legs.any((l) => l.importBatchId != batchId)) {
+          await unlinkTransfer(group);
+        }
+      }
+      for (final r in rows) {
         await (_db.update(_db.transactions)..where((t) => t.id.equals(r.id)))
             .write(TransactionsCompanion(
           deletedAt: Value(now),
           updatedAt: Value(now),
         ));
         await _audit('transaction', '${r.id}', 'delete', {
-          'reason': 'importUndo',
-          'importBatchId': batchId,
-        });
-      }
-      for (final g in groups) {
-        await (_db.update(_db.transactions)
-              ..where((t) => t.transferGroupId.equals(g) & t.deletedAt.isNull()))
-            .write(TransactionsCompanion(
-          deletedAt: Value(now),
-          updatedAt: Value(now),
-        ));
-        await _audit('transfer', g, 'delete', {
           'reason': 'importUndo',
           'importBatchId': batchId,
         });
@@ -474,6 +565,7 @@ class ImportService {
           ..where((t) =>
               t.deletedAt.isNull() &
               t.transferGroupId.isNull() &
+              t.isAdjustment.equals(false) &
               t.type.isIn([TxType.income.name, TxType.expense.name])))
         .get();
     final accounts = await _db.select(_db.accounts).get();

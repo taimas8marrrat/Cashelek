@@ -185,5 +185,48 @@
   "importStepFile": "Файл",
   "importStepReview": "Тексеру",
   "importStepResult": "Нәтиже",
-  "accBank": "Банк"
+  "accBank": "Банк",
+  "opUnlink": "Аударымды ажырату",
+  "errOwnerRequired": "Адамды таңдаңыз",
+  "errPersonInUse": "Бұл адам шот иесі ретінде көрсетілген",
+  "budgetAllSet": "Барлық санатқа лимит қойылған",
+  "dlMarkedPaid": "Төленді деп белгіленді",
+  "auditAccount": "Шот",
+  "auditOperation": "Операция",
+  "auditRule": "Санат ережесі",
+  "auditCreated": "қосылды",
+  "auditChanged": "өзгертілді",
+  "auditDeleted": "жойылды",
+  "auditRestored": "қалпына келтірілді",
+  "importWrongBank": "Үзінді «{name}» шотының банкінен емес. Таңдауды тексеріңіз.",
+  "@importWrongBank": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importMismatchConfirm": "Үзінді сомалары сәйкес келмеді: кейбір операциялар қате оқылуы мүмкін. Сонда да импорттау керек пе?",
+  "importUndoConfirm": "Осы импорттың барлық операцияларын жою керек пе?",
+  "importHistory": "Бұрынғы импорттар",
+  "importFindLinks": "Шоттар арасындағы аударымдарды табу",
+  "importNoLinks": "Сәйкес жұптар жоқ",
+  "importManualMatches": "Қолмен енгізілген (белгіленбеген): {count}",
+  "@importManualMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importAlreadyEntered": "Енгізілген бе?",
+  "importSetOpening": "Шоттың бастапқы қалдығын қою: {amount}",
+  "@importSetOpening": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAbout": "Қолданба туралы және лицензиялар"
 }

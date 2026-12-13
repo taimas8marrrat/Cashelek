@@ -40,6 +40,10 @@ class HalykParser implements StatementParser {
     DateTime? from;
     DateTime? to;
     String? card;
+    final accountCurrency = lines
+        .map((l) => RegExp(r'Валюта счета:\s*([A-Z]{3})').firstMatch(l)?.group(1))
+        .whereType<String>()
+        .firstOrNull;
 
     // Row being built: description continues on the next lines.
     DateTime? curDate;
@@ -72,8 +76,16 @@ class HalykParser implements StatementParser {
           continue;
         }
         curDate = date;
-        curAmount = amountMinorOf(row.group(4)!);
-        curCurrency = row.group(5)!;
+        // What really moved on the account: a purchase in another currency is
+        // taken in the account currency.
+        final moved = amountMinorOf(row.group(6)!) + amountMinorOf(row.group(7)!);
+        if (accountCurrency != null && moved != 0) {
+          curAmount = moved;
+          curCurrency = accountCurrency;
+        } else {
+          curAmount = amountMinorOf(row.group(4)!);
+          curCurrency = row.group(5)!;
+        }
         final description = row.group(3)!;
         curType = _typeOf(description);
         curDescription.add(description);
@@ -136,7 +148,7 @@ class HalykParser implements StatementParser {
       );
     }
 
-    final currency = rows.first.currency;
+    final currency = accountCurrency ?? rows.first.currency;
     return ParsedStatement(
       bank: bank,
       rows: rows,

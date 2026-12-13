@@ -110,6 +110,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(l10n.personNew),
         content: TextField(
           controller: controller,
@@ -125,7 +126,6 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
         ],
       ),
     );
-    controller.dispose();
     if (name == null) {
       return;
     }
@@ -276,6 +276,11 @@ class AccountDetailScreen extends ConsumerWidget {
         title: Text(account.name),
         actions: [
           IconButton(
+            tooltip: l10n.actionEdit,
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _editAccount(context, ref, account),
+          ),
+          IconButton(
             tooltip: l10n.actionDelete,
             icon: const Icon(Icons.delete_outline),
             onPressed: () async {
@@ -289,6 +294,10 @@ class AccountDetailScreen extends ConsumerWidget {
                 return;
               }
               await ref.read(ledgerServiceProvider).deleteAccount(accountId);
+              final filter = ref.read(operationsAccountFilterProvider.notifier);
+              if (filter.state == accountId) {
+                filter.state = null;
+              }
               ref.bump();
               if (context.mounted) {
                 Navigator.of(context).pop();
@@ -378,6 +387,62 @@ class AccountDetailScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _editAccount(BuildContext context, WidgetRef ref, AccountRow account) async {
+    final l10n = AppLocalizations.of(context);
+    final name = TextEditingController(text: account.name);
+    final minor = account.openingMinor;
+    final abs = minor.abs();
+    final opening = TextEditingController(
+      text: '${minor < 0 ? '-' : ''}${abs ~/ 100},${(abs % 100).toString().padLeft(2, '0')}',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+       scrollable: true,
+        scrollable: true,
+        title: Text(l10n.actionEdit),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: name,
+              maxLength: 80,
+              decoration: InputDecoration(labelText: l10n.accName),
+            ),
+            MoneyField(
+              controller: opening,
+              label: l10n.accOpening,
+              suffix: currencySymbol(account.currency),
+              allowNegative: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.actionSave)),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) {
+      return;
+    }
+    final money = Money.tryParse(opening.text);
+    if (money == null) {
+      showMessage(context, l10n.errInvalidAmount);
+      return;
+    }
+    try {
+      await ref
+          .read(ledgerServiceProvider)
+          .updateAccount(account.id, name: name.text, opening: money);
+      ref.bump();
+    } catch (e) {
+      if (context.mounted) {
+        showError(context, e);
+      }
+    }
+  }
+
   Future<void> _reconcile(
     BuildContext context,
     WidgetRef ref,
@@ -393,6 +458,7 @@ class AccountDetailScreen extends ConsumerWidget {
           final actual = Money.tryParse(controller.text);
           final diff = actual == null ? null : actual.minor - calculated.minor;
           return AlertDialog(
+            scrollable: true,
             title: Text(l10n.accReconcile),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -438,6 +504,5 @@ class AccountDetailScreen extends ConsumerWidget {
         },
       ),
     );
-    controller.dispose();
   }
 }

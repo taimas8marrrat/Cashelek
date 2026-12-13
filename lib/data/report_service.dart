@@ -82,7 +82,7 @@ class ReportService {
     final expenseBy = <int?, int>{};
     final missing = <String>{};
     for (final t in txs) {
-      if (t.type != TxType.income && t.type != TxType.expense) {
+      if (t.isAdjustment || (t.type != TxType.income && t.type != TxType.expense)) {
         continue;
       }
       final currency = currencyOf[t.accountId] ?? baseCurrency;
@@ -165,6 +165,7 @@ class ReportService {
         amount: Money(diff.abs()),
         occurredAt: _now(),
         note: note,
+        isAdjustment: true,
       );
       await writeAudit(_db, _now(), 'account', '$accountId', 'reconcile', {
         'calculatedMinor': result.calculatedMinor,
@@ -176,8 +177,9 @@ class ReportService {
 
   // ------------------------------------------------------------------ export
 
-  /// All active operations as CSV (UTF-8, comma separated).
-  Future<String> exportCsv() async {
+  /// All active operations as CSV (semicolon separated, the format Excel
+  /// expects with a Russian or Kazakh locale).
+  Future<String> exportCsv({String Function(CategoryRow category)? categoryName}) async {
     final accounts = {
       for (final a in await _db.select(_db.accounts).get()) a.id: a,
     };
@@ -189,26 +191,35 @@ class ReportService {
           ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
         .get();
 
-    String cell(String v) =>
-        RegExp(r'[",\n\r]').hasMatch(v) ? '"${v.replaceAll('"', '""')}"' : v;
+    String cell(String v) {
+      // A leading = + - @ would run as a formula in a spreadsheet.
+      final safe = RegExp(r'^[=+\-@\t\r]').hasMatch(v) ? "'$v" : v;
+      return RegExp(r'[";\n\r]').hasMatch(safe)
+          ? '"${safe.replaceAll('"', '""')}"'
+          : safe;
+    }
+
     String date(DateTime d) =>
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     String amount(int minor) =>
-        '${minor ~/ 100}.${(minor % 100).toString().padLeft(2, '0')}';
+        '${minor ~/ 100},${(minor % 100).toString().padLeft(2, '0')}';
 
-    final out = StringBuffer('date,account,type,amount,currency,category,note\n');
+    final out = StringBuffer('date;account;type;amount;currency;category;note\n');
     for (final t in txs) {
       final account = accounts[t.accountId];
       final category = t.categoryId == null ? null : categories[t.categoryId];
+      final title = category == null
+          ? ''
+          : (categoryName?.call(category) ?? category.nameKey ?? category.name ?? '');
       out.writeln([
         date(t.occurredAt),
         cell(account?.name ?? ''),
         t.type.name,
         amount(t.amountMinor),
         account?.currency ?? '',
-        cell(category?.nameKey ?? category?.name ?? ''),
+        cell(title),
         cell(t.note),
-      ].join(','));
+      ].join(';'));
     }
     return out.toString();
   }
@@ -259,6 +270,15 @@ class ReportService {
       throw const LedgerException('invalidBackup');
     }
     final Map<String, dynamic> root = decoded;
+    final schema = root['schema'];
+    final savedCategories = root['categories'];
+    // A file from a newer app, or one that would wipe everything.
+    if (schema is! int ||
+        schema > _db.schemaVersion ||
+        savedCategories is! List ||
+        savedCategories.isEmpty) {
+      throw const LedgerException('invalidBackup');
+    }
     List<Map<String, dynamic>> list(String key) {
       final v = root[key];
       if (v is! List) {
@@ -300,7 +320,10 @@ class ReportService {
           await _db.into(_db.importBatches).insert(ImportBatchRow.fromJson(r));
         }
         for (final r in list('transactions')) {
-          await _db.into(_db.transactions).insert(TransactionRow.fromJson(r));
+          // Backups made before schema 4 have no correction flag.
+          await _db
+              .into(_db.transactions)
+              .insert(TransactionRow.fromJson({'isAdjustment': false, ...r}));
         }
         for (final r in list('auditLog')) {
           await _db.into(_db.auditLog).insert(AuditRow.fromJson(r));

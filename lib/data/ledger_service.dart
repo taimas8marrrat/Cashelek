@@ -103,7 +103,67 @@ class LedgerService {
       await _requireAccount(id);
       await (_db.update(_db.accounts)..where((a) => a.id.equals(id)))
           .write(AccountsCompanion(deletedAt: Value(_now())));
+      // Its operations stop counting. Transfer legs stay, so that the
+      // balance of the other account does not change.
+      await (_db.update(_db.transactions)
+            ..where((t) =>
+                t.accountId.equals(id) &
+                t.transferGroupId.isNull() &
+                t.deletedAt.isNull()))
+          .write(TransactionsCompanion(
+        deletedAt: Value(_now()),
+        updatedAt: Value(_now()),
+      ));
       await _audit('account', '$id', 'delete', const {});
+    });
+  }
+
+  Future<void> updateAccount(int id, {required String name, required Money opening}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const LedgerException('invalidName');
+    }
+    return _db.transaction(() async {
+      final row = await _requireAccount(id);
+      await (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(
+        AccountsCompanion(name: Value(trimmed), openingMinor: Value(opening.minor)),
+      );
+      await _audit('account', '$id', 'update', {
+        'name': trimmed,
+        'openingMinor': {'from': row.openingMinor, 'to': opening.minor},
+      });
+    });
+  }
+
+  /// Only the user's own categories can be removed.
+  Future<void> deleteCategory(int id) {
+    return _db.transaction(() async {
+      final now = _now();
+      final count = await (_db.update(_db.categories)
+            ..where((c) => c.id.equals(id) & c.nameKey.isNull() & c.deletedAt.isNull()))
+          .write(CategoriesCompanion(deletedAt: Value(now)));
+      if (count == 0) {
+        throw const LedgerException('categoryNotFound');
+      }
+      await (_db.update(_db.budgets)..where((b) => b.categoryId.equals(id)))
+          .write(BudgetsCompanion(deletedAt: Value(now)));
+      await (_db.update(_db.userRules)..where((r) => r.categoryId.equals(id)))
+          .write(UserRulesCompanion(deletedAt: Value(now)));
+      await _audit('category', '$id', 'delete', const {});
+    });
+  }
+
+  Future<void> deletePerson(int id) {
+    return _db.transaction(() async {
+      final used = await (_db.select(_db.accounts)
+            ..where((a) => a.ownerPersonId.equals(id) & a.deletedAt.isNull()))
+          .get();
+      if (used.isNotEmpty) {
+        throw const LedgerException('personInUse');
+      }
+      await (_db.update(_db.people)..where((p) => p.id.equals(id)))
+          .write(PeopleCompanion(deletedAt: Value(_now())));
+      await _audit('person', '$id', 'delete', const {});
     });
   }
 
@@ -181,6 +241,7 @@ class LedgerService {
     int? categoryId,
     String note = '',
     int? forPersonId,
+    bool isAdjustment = false,
   }) async {
     if (type == TxType.transferIn || type == TxType.transferOut) {
       throw const LedgerException('useTransfer');
@@ -206,6 +267,7 @@ class LedgerService {
               categoryId: Value(categoryId),
               note: Value(note),
               forPersonId: Value(forPersonId),
+              isAdjustment: Value(isAdjustment),
               createdAt: now,
               updatedAt: now,
             ),

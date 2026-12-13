@@ -249,8 +249,8 @@ void main() {
       );
       final csv = await reports.exportCsv();
       final lines = csv.trim().split('\n');
-      expect(lines.first, 'date,account,type,amount,currency,category,note');
-      expect(lines[1], '2026-12-02,"Main, card",expense,123.45,KZT,,"say ""hi"", ok"');
+      expect(lines.first, 'date;account;type;amount;currency;category;note');
+      expect(lines[1], '2026-12-02;Main, card;expense;123,45;KZT;;"say ""hi"", ok"');
     });
 
     test('backup round trip restores everything', () async {
@@ -295,6 +295,38 @@ void main() {
       expect((await planning.listRates()).single.currency, 'USD');
       final txs = await ledger.listTransactions();
       expect(txs.any((t) => t.note == 'coffee'), isTrue);
+    });
+
+    test('a balance correction is not income or expense', () async {
+      final a = await ledger.createAccount(name: 'A');
+      await reports.adjustToActual(a, const Money(50000), note: 'fix');
+      final s = await reports.monthSummary(DateTime.now());
+      expect(s.incomeMinor, 0);
+      expect((await ledger.accountBalance(a)).minor, 50000);
+    });
+
+    test('operations of a deleted account are not counted', () async {
+      final a = await ledger.createAccount(name: 'A');
+      await ledger.addTransaction(
+        accountId: a,
+        type: TxType.expense,
+        amount: const Money(700),
+        occurredAt: DateTime(2026, 12, 2),
+      );
+      await ledger.deleteAccount(a);
+      expect((await reports.monthSummary(DateTime(2026, 12))).expenseMinor, 0);
+    });
+
+    test('a monthly deadline on the 31st does not drift', () async {
+      final id = await planning.createDeadline(
+        title: 'Rent',
+        dueDate: DateTime(2027, 1, 31),
+        repeatMonthly: true,
+      );
+      await planning.completeDeadline(id);
+      expect((await planning.openDeadlines()).single.dueDate, DateTime(2027, 2, 28));
+      await planning.completeDeadline(id);
+      expect((await planning.openDeadlines()).single.dueDate, DateTime(2027, 3, 31));
     });
 
     test('a broken backup changes nothing', () async {

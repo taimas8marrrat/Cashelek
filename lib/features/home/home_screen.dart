@@ -183,8 +183,8 @@ class _MonthCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final month = ref.watch(selectedMonthProvider);
-    final summary = ref.watch(monthSummaryProvider).valueOrNull;
+    final month = DateTime.now();
+    final summary = ref.watch(currentMonthSummaryProvider).valueOrNull;
     final budgets = ref.watch(budgetStatusesProvider).valueOrNull ?? const <BudgetStatus>[];
     final income = summary?.incomeMinor ?? 0;
     final expense = summary?.expenseMinor ?? 0;

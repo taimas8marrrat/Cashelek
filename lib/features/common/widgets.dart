@@ -76,7 +76,10 @@ class MoneyField extends StatelessWidget {
     required this.label,
     this.suffix,
     this.allowNegative = false,
+    this.onChanged,
   });
+
+  final ValueChanged<String>? onChanged;
 
   final TextEditingController controller;
   final String label;
@@ -87,6 +90,7 @@ class MoneyField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      onChanged: onChanged,
       keyboardType: TextInputType.numberWithOptions(decimal: true, signed: allowNegative),
       decoration: InputDecoration(labelText: label, suffixText: suffix),
     );

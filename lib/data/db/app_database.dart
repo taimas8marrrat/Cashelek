@@ -25,7 +25,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,6 +45,13 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(goalEntries);
             await m.createTable(deadlines);
             await m.createTable(exchangeRates);
+          }
+          if (from < 4) {
+            await m.addColumn(transactions, transactions.isAdjustment);
+            // Older databases without deadlines get the column with the table.
+            if (from >= 3) {
+              await m.addColumn(deadlines, deadlines.repeatDay);
+            }
           }
         },
         beforeOpen: (details) async {

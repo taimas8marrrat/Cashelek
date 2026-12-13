@@ -22,13 +22,24 @@ Future<void> _shareText(String fileName, String content) async {
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/$fileName');
   await file.writeAsString(content);
-  await Share.shareXFiles([XFile(file.path)]);
+  try {
+    await Share.shareXFiles([XFile(file.path)]);
+  } finally {
+    // Exported data must not stay in the cache.
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
 }
 
 Future<void> exportCsvAction(BuildContext context, WidgetRef ref) async {
   try {
-    final csv = await ref.read(reportServiceProvider).exportCsv();
-    await _shareText('finance_${_stamp()}.csv', csv);
+    final l10n = AppLocalizations.of(context);
+    final csv = await ref
+        .read(reportServiceProvider)
+        .exportCsv(categoryName: (c) => categoryTitle(l10n, c));
+    // The mark at the start tells Excel the file is UTF-8.
+    await _shareText('cashelek_${_stamp()}.csv', '\uFEFF$csv');
   } catch (e) {
     if (context.mounted) {
       showError(context, e);
@@ -39,7 +50,7 @@ Future<void> exportCsvAction(BuildContext context, WidgetRef ref) async {
 Future<void> backupAction(BuildContext context, WidgetRef ref) async {
   try {
     final json = await ref.read(reportServiceProvider).exportBackup();
-    await _shareText('finance_backup_${_stamp()}.json', json);
+    await _shareText('cashelek_backup_${_stamp()}.json', json);
   } catch (e) {
     if (context.mounted) {
       showError(context, e);
