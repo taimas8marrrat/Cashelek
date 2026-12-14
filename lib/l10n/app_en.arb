@@ -1,4 +1,8 @@
 {
+  "importOpeningAdjust": "This statement is older than the imported ones: the opening balance will be recalculated so nothing counts twice.",
+  "lockEraseType": "Type {word} to confirm",
+  "@lockEraseType": {"placeholders": {"word": {"type": "String"}}},
+  "lockEraseWord": "ERASE",
   "auditBackup": "Backup",
   "importCategoryMissing": "Needs category",
   "checkWithdrawals": "Withdrawals",

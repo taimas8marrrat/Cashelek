@@ -1,4 +1,8 @@
 {
+  "importOpeningAdjust": "Выписка старше уже загруженных: начальный остаток пересчитается, чтобы суммы не посчитались дважды.",
+  "lockEraseType": "Для подтверждения введите слово {word}",
+  "@lockEraseType": {"placeholders": {"word": {"type": "String"}}},
+  "lockEraseWord": "СТЕРЕТЬ",
   "auditBackup": "Резервная копия",
   "importCategoryMissing": "Нужна категория",
   "checkWithdrawals": "Снятия",

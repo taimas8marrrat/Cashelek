@@ -33,6 +33,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   bool _setOpening = true;
   bool _canSetOpening = false;
   String? _accountWarning;
+  DateTime? _openingAnchor;
 
   @override
   void initState() {
@@ -80,7 +81,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           .firstOrNull
           ?.account;
       final canSetOpening = await service.canSetOpening(accountId, statement);
+      final anchor = await service.openingAnchor(accountId);
       setState(() {
+        _openingAnchor = anchor;
         _preview = preview;
         _canSetOpening = canSetOpening;
         _setOpening = canSetOpening;
@@ -318,6 +321,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         Text(l10n.importManualMatches(preview.rows.where((r) => r.matchesManual).length)),
       if (_accountWarning != null)
         Text(_accountWarning!, style: TextStyle(color: theme.colorScheme.error)),
+      if (_openingAnchor != null &&
+          preview.rows.any((r) =>
+              r.status == ImportRowStatus.fresh && r.row.date.isBefore(_openingAnchor!)))
+        Text(l10n.importOpeningAdjust),
       if (_canSetOpening)
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,

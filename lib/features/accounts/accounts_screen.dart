@@ -47,14 +47,20 @@ class AccountsScreen extends ConsumerWidget {
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     leading: const IconBadge(icon: Icons.account_balance_wallet_outlined),
-                    title: Text(a.account.name),
+                    title: Text(a.account.name, maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text([
                       if (a.account.bankKey != null) _bankName(a.account.bankKey),
                       _ownerLabel(l10n, a.account),
                     ].join(' · ')),
-                    trailing: Text(
-                      formatMoney(context, a.balance.minor, a.account.currency),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    trailing: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatMoney(context, a.balance.minor, a.account.currency),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
                     ),
                     onTap: () => _push<void>(context, AccountDetailScreen(accountId: a.account.id)),
                   ),

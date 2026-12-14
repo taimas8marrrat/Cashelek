@@ -1,4 +1,8 @@
 {
+  "importOpeningAdjust": "Бұл үзінді жүктелгендерден ескірек: сома екі рет есептелмеуі үшін бастапқы қалдық қайта есептеледі.",
+  "lockEraseType": "Растау үшін {word} сөзін енгізіңіз",
+  "@lockEraseType": {"placeholders": {"word": {"type": "String"}}},
+  "lockEraseWord": "ӨШІРУ",
   "auditBackup": "Сақтық көшірме",
   "importCategoryMissing": "Санат керек",
   "checkWithdrawals": "Ақша алу",

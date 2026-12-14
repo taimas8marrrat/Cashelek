@@ -139,21 +139,12 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
           Material(
             child: SafeArea(
               child: _forgot
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(l10n.lockEraseText, textAlign: TextAlign.center),
-                            const SizedBox(height: 16),
-                            FilledButton(onPressed: _erase, child: Text(l10n.lockErase)),
-                            TextButton(
-                              onPressed: () => setState(() => _forgot = false),
-                              child: Text(l10n.actionCancel),
-                            ),
-                          ],
-                        ),
+                  // The lock sits above the navigator, so the text field
+                  // needs an overlay of its own.
+                  ? Overlay.wrap(
+                      child: _EraseForm(
+                        onErase: _erase,
+                        onCancel: () => setState(() => _forgot = false),
                       ),
                     )
                   : PinPad(
@@ -169,6 +160,52 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
             ),
           ),
       ],
+    );
+  }
+}
+
+/// "Erase all data" works only after the word on the screen has been typed.
+class _EraseForm extends StatefulWidget {
+  const _EraseForm({required this.onErase, required this.onCancel});
+
+  final VoidCallback onErase;
+  final VoidCallback onCancel;
+
+  @override
+  State<_EraseForm> createState() => _EraseFormState();
+}
+
+class _EraseFormState extends State<_EraseForm> {
+  String _typed = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final word = l10n.lockEraseWord;
+    final ok = _typed.trim().toUpperCase() == word;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.lockEraseText, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            Text(l10n.lockEraseType(word), textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('eraseWord'),
+              textAlign: TextAlign.center,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              onChanged: (v) => setState(() => _typed = v),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: ok ? widget.onErase : null, child: Text(l10n.lockErase)),
+            TextButton(onPressed: widget.onCancel, child: Text(l10n.actionCancel)),
+          ],
+        ),
+      ),
     );
   }
 }

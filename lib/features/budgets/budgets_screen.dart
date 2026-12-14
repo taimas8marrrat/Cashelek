@@ -110,6 +110,7 @@ class _BudgetsTab extends ConsumerWidget {
           : '${current.limitMinor ~/ 100}'
               '${current.limitMinor % 100 == 0 ? '' : ',${(current.limitMinor % 100).toString().padLeft(2, '0')}'}',
     );
+    var wrong = false;
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -131,6 +132,11 @@ class _BudgetsTab extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               MoneyField(controller: limit, label: l10n.budgetLimit, suffix: '₸'),
+              if (wrong)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                ),
             ],
           ),
           actions: [
@@ -140,7 +146,16 @@ class _BudgetsTab extends ConsumerWidget {
                 child: Text(l10n.actionDelete),
               ),
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.actionCancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: Text(l10n.actionSave)),
+            FilledButton(
+              onPressed: () {
+                if ((Money.tryParse(limit.text)?.minor ?? 0) > 0) {
+                  Navigator.pop(ctx, 'save');
+                } else {
+                  setState(() => wrong = true);
+                }
+              },
+              child: Text(l10n.actionSave),
+            ),
           ],
         ),
       ),
@@ -333,6 +348,7 @@ class _GoalsTab extends ConsumerWidget {
     final name = TextEditingController();
     final target = TextEditingController();
     DateTime? due;
+    var wrong = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -356,11 +372,25 @@ class _GoalsTab extends ConsumerWidget {
                   }
                 },
               ),
+              if (wrong)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(name.text.trim().isEmpty ? l10n.errInvalidName : l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                ),
             ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.actionSave)),
+            FilledButton(
+              onPressed: () {
+                if (name.text.trim().isNotEmpty && (Money.tryParse(target.text)?.minor ?? 0) > 0) {
+                  Navigator.pop(ctx, true);
+                } else {
+                  setState(() => wrong = true);
+                }
+              },
+              child: Text(l10n.actionSave),
+            ),
           ],
         ),
       ),
@@ -387,20 +417,44 @@ class _GoalsTab extends ConsumerWidget {
   Future<void> _contribute(BuildContext context, WidgetRef ref, GoalStatus g, int sign) async {
     final l10n = AppLocalizations.of(context);
     final controller = TextEditingController();
+    var wrong = false;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text(sign > 0 ? l10n.goalAdd : l10n.goalWithdraw),
-        content: MoneyField(
-          controller: controller,
-          label: l10n.opAmount,
-          suffix: currencySymbol(g.goal.currency),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
+          title: Text(sign > 0 ? l10n.goalAdd : l10n.goalWithdraw),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MoneyField(
+                controller: controller,
+                label: l10n.opAmount,
+                suffix: currencySymbol(g.goal.currency),
+              ),
+              if (wrong)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
+            FilledButton(
+              onPressed: () {
+                final minor = Money.tryParse(controller.text)?.minor ?? 0;
+                // Not more can be taken out than has been put aside.
+                if (minor > 0 && (sign > 0 || minor <= g.savedMinor)) {
+                  Navigator.pop(ctx, true);
+                } else {
+                  setState(() => wrong = true);
+                }
+              },
+              child: Text(l10n.actionSave),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.actionSave)),
-        ],
       ),
     );
     final amount = Money.tryParse(controller.text);
@@ -460,6 +514,7 @@ class _DeadlinesTab extends ConsumerWidget {
     final amount = TextEditingController();
     DateTime due = DateTime.now().add(const Duration(days: 7));
     var repeat = false;
+    var wrong = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -489,12 +544,27 @@ class _DeadlinesTab extends ConsumerWidget {
                   value: repeat,
                   onChanged: (v) => setState(() => repeat = v),
                 ),
+              if (wrong)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(title.text.trim().isEmpty ? l10n.errInvalidName : l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                ),
               ],
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.actionSave)),
+            FilledButton(
+              onPressed: () {
+                if (title.text.trim().isNotEmpty &&
+                    (amount.text.trim().isEmpty || (Money.tryParse(amount.text)?.minor ?? 0) > 0)) {
+                  Navigator.pop(ctx, true);
+                } else {
+                  setState(() => wrong = true);
+                }
+              },
+              child: Text(l10n.actionSave),
+            ),
           ],
         ),
       ),
@@ -549,13 +619,19 @@ class DeadlineTile extends ConsumerWidget {
         days < 0 ? Icons.warning_amber_rounded : Icons.event_outlined,
         color: days < 0 ? theme.colorScheme.error : null,
       ),
-      title: Text(deadline.title),
+      title: Text(deadline.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text('${formatDay(context, deadline.dueDate)} · $label'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (deadline.amountMinor != null)
-            Text(formatMoney(context, deadline.amountMinor!, deadline.currency)),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(formatMoney(context, deadline.amountMinor!, deadline.currency)),
+              ),
+            ),
           IconButton(
             tooltip: l10n.dlPaid,
             icon: const Icon(Icons.check_circle_outline),

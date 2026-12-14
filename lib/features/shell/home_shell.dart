@@ -19,7 +19,10 @@ class HomeShell extends ConsumerWidget {
         .length;
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
+      // Smaller labels on very narrow phones, so that none breaks in two.
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 0.8 : 1.3,
+        child: NavigationBar(
         selectedIndex: navigationShell.currentIndex,
         onDestinationSelected: (index) => navigationShell.goBranch(
           index,
@@ -60,7 +63,7 @@ class HomeShell extends ConsumerWidget {
             label: l10n.navSettings,
           ),
         ],
-      ),
+      )),
     );
   }
 }

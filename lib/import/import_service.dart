@@ -371,6 +371,7 @@ class ImportService {
       }
 
       Map<String, Object?>? openingSet;
+      final anchor = await openingAnchor(preview.accountId);
       if (setOpening && await canSetOpening(preview.accountId, preview.statement)) {
         final opening = preview.statement.openingMinor!;
         await (_db.update(_db.accounts)..where((a) => a.id.equals(preview.accountId)))
@@ -378,7 +379,33 @@ class ImportService {
         await _audit('account', '${preview.accountId}', 'update', {
           'openingMinor': {'from': account.openingMinor, 'to': opening},
         });
-        openingSet = {'from': account.openingMinor, 'to': opening};
+        openingSet = {
+          'from': account.openingMinor,
+          'to': opening,
+          'date': _coveredFrom(preview.statement).toIso8601String(),
+        };
+      } else if (anchor != null) {
+        // An older statement: what it contains is already part of the opening
+        // balance, so take it out of there. Rows entered by hand count too.
+        final earlier = preview.rows.where((r) =>
+            r.status == ImportRowStatus.fresh &&
+            (r.include || r.matchesManual) &&
+            r.row.date.isBefore(anchor));
+        if (earlier.isNotEmpty) {
+          final opening = account.openingMinor -
+              earlier.fold<int>(0, (sum, r) => sum + r.row.amountMinor);
+          await (_db.update(_db.accounts)..where((a) => a.id.equals(preview.accountId)))
+              .write(AccountsCompanion(openingMinor: Value(opening)));
+          await _audit('account', '${preview.accountId}', 'update', {
+            'openingMinor': {'from': account.openingMinor, 'to': opening},
+          });
+          final from = _coveredFrom(preview.statement);
+          openingSet = {
+            'from': account.openingMinor,
+            'to': opening,
+            'date': (from.isBefore(anchor) ? from : anchor).toIso8601String(),
+          };
+        }
       }
 
       final batchId = await _db.into(_db.importBatches).insert(
@@ -560,35 +587,116 @@ class ImportService {
     });
   }
 
-  /// Puts back the opening balance that this import had replaced, unless the
-  /// owner has changed it since.
-  Future<void> _restoreOpening(ImportBatchRow batch) async {
+  static DateTime _coveredFrom(ParsedStatement statement) =>
+      statement.periodFrom ??
+      statement.rows.map((r) => r.date).reduce((a, b) => a.isBefore(b) ? a : b);
+
+  /// What imports did to the opening balance of an account, oldest first.
+  Future<List<({int batchId, int from, int to, DateTime? date})>> _openingChanges(
+    int accountId,
+  ) async {
+    final batches = await (_db.select(_db.importBatches)
+          ..where((b) => b.accountId.equals(accountId)))
+        .get();
+    final ids = {for (final b in batches) '${b.id}': b.id};
+    if (ids.isEmpty) {
+      return const [];
+    }
     final log = await (_db.select(_db.auditLog)
           ..where((a) =>
               a.entityType.equals('import') &
-              a.entityRef.equals('${batch.id}') &
-              a.action.equals('create')))
+              a.action.equals('create') &
+              a.entityRef.isIn(ids.keys.toList()))
+          ..orderBy([(a) => OrderingTerm.asc(a.id)]))
         .get();
-    if (log.isEmpty) {
+    final changes = <({int batchId, int from, int to, DateTime? date})>[];
+    for (final entry in log) {
+      final details = jsonDecode(entry.detailsJson) as Map<String, Object?>;
+      final set = details['openingSet'] as Map<String, Object?>?;
+      if (set != null) {
+        final date = set['date'] as String?;
+        changes.add((
+          batchId: ids[entry.entityRef]!,
+          from: set['from']! as int,
+          to: set['to']! as int,
+          date: date == null ? null : DateTime.parse(date),
+        ));
+      }
+    }
+    return changes;
+  }
+
+  /// The day the current opening balance belongs to, or null if it was not
+  /// taken from a statement (or the owner has changed it since).
+  Future<DateTime?> openingAnchor(int accountId) async {
+    final account = await (_db.select(_db.accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+    final active = await (_db.select(_db.importBatches)
+          ..where((b) => b.accountId.equals(accountId) & b.undoneAt.isNull())
+          ..limit(1))
+        .get();
+    if (account == null || active.isEmpty) {
+      return null;
+    }
+    final matching = (await _openingChanges(accountId))
+        .where((c) => c.to == account.openingMinor);
+    if (matching.isEmpty) {
+      return null;
+    }
+    final change = matching.last;
+    if (change.date != null) {
+      return change.date;
+    }
+    // Imports made before the date was recorded: the earliest imported row.
+    final rows = await (_db.select(_db.transactions)
+          ..where((t) => t.importBatchId.equals(change.batchId))
+          ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)])
+          ..limit(1))
+        .get();
+    return rows.isEmpty ? null : rows.first.occurredAt;
+  }
+
+  /// Puts back the opening balance that an undone import had replaced, unless
+  /// the owner has changed it since.
+  Future<void> _restoreOpening(ImportBatchRow batch) async {
+    final changes = await _openingChanges(batch.accountId);
+    if (changes.isEmpty) {
       return;
     }
-    final details = jsonDecode(log.last.detailsJson) as Map<String, Object?>;
-    final set = details['openingSet'] as Map<String, Object?>?;
-    if (set == null) {
-      return;
-    }
-    final from = set['from']! as int;
-    final to = set['to']! as int;
     final account = await (_db.select(_db.accounts)
           ..where((a) => a.id.equals(batch.accountId)))
         .getSingleOrNull();
-    if (account == null || account.openingMinor != to) {
+    if (account == null) {
+      return;
+    }
+    final others = await (_db.select(_db.importBatches)
+          ..where((b) =>
+              b.accountId.equals(batch.accountId) &
+              b.undoneAt.isNull() &
+              b.id.equals(batch.id).not())
+          ..limit(1))
+        .get();
+    int? restored;
+    if (others.isEmpty) {
+      // The last import goes away: back to what was there before all of them.
+      if (changes.any((c) => c.to == account.openingMinor)) {
+        restored = changes.first.from;
+      }
+    } else {
+      for (final c in changes) {
+        if (c.batchId == batch.id && c.to == account.openingMinor) {
+          restored = c.from;
+        }
+      }
+    }
+    if (restored == null || restored == account.openingMinor) {
       return;
     }
     await (_db.update(_db.accounts)..where((a) => a.id.equals(account.id)))
-        .write(AccountsCompanion(openingMinor: Value(from)));
+        .write(AccountsCompanion(openingMinor: Value(restored)));
     await _audit('account', '${account.id}', 'update', {
-      'openingMinor': {'from': to, 'to': from},
+      'openingMinor': {'from': account.openingMinor, 'to': restored},
     });
   }
 

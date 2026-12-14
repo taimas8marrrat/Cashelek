@@ -7,6 +7,7 @@ import 'package:cashelek/data/db/app_database.dart';
 import 'package:cashelek/data/ledger_service.dart';
 import 'package:cashelek/import/import_service.dart';
 import 'package:cashelek/import/statement_detector.dart';
+import 'package:cashelek/import/statement_models.dart';
 
 void main() {
   late AppDatabase db;
@@ -76,6 +77,49 @@ void main() {
       () => importer.commit(again),
       throwsA(isA<LedgerException>()),
     );
+  });
+
+  test('an older statement imported later is not counted twice', () async {
+    final account = await ledger.createAccount(
+      name: 'Kaspi Gold',
+      opening: Money.zero,
+      bankKey: 'kaspi',
+    );
+    final full = await previewKaspi(account);
+    final dates = full.rows.map((r) => r.row.date).toList()..sort();
+    final middle = dates[dates.length ~/ 2];
+    ParsedStatement part(bool Function(DateTime) wanted, int opening, DateTime from) {
+      final s = full.statement;
+      return ParsedStatement(
+        bank: s.bank,
+        rows: s.rows.where((r) => wanted(r.date)).toList(),
+        checks: const [],
+        periodFrom: from,
+        openingMinor: opening,
+      );
+    }
+
+    final openingAll = full.statement.openingMinor!;
+    final openingLate = openingAll +
+        full.statement.rows
+            .where((r) => r.date.isBefore(middle))
+            .fold<int>(0, (sum, r) => sum + r.amountMinor);
+
+    final late = await importer.commit(
+      await importer.preview(part((d) => !d.isBefore(middle), openingLate, middle), account),
+      setOpening: true,
+    );
+    final closing = (await ledger.accountBalance(account)).minor;
+    final older = await importer.commit(
+      await importer.preview(part((d) => d.isBefore(middle), openingAll, dates.first), account),
+      setOpening: true,
+    );
+    expect((await ledger.accountBalance(account)).minor, closing);
+
+    // Undo in any order ends with the empty account it started from.
+    await importer.undoBatch(late.batchId);
+    await importer.undoBatch(older.batchId);
+    expect((await ledger.accountBalance(account)).minor, 0);
   });
 
   test('undo removes the batch and allows importing again', () async {
