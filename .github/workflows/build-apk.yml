@@ -62,7 +62,15 @@ jobs:
         run: cp -r branding/android-res/. android/app/src/main/res/
       - run: flutter pub get
       - run: dart run build_runner build --delete-conflicting-outputs
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_VERSION=0.2.${{ github.run_number }}
+      # Maven sometimes answers "429 Too Many Requests", so try a few times.
+      - name: Build the APK
+        run: |
+          for attempt in 1 2 3 4; do
+            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_VERSION=0.2.${{ github.run_number }} && exit 0
+            echo "::warning::Build attempt $attempt failed, waiting before the next one"
+            sleep $((attempt * 60))
+          done
+          exit 1
       # With the owner's key (repository secrets) every build can update the
       # installed app. Without it the APK has a one-off debug signature.
       - name: Sign and name the APK
