@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../core/security/app_lock.dart';
@@ -44,75 +46,146 @@ class _PinPadState extends State<PinPad> {
     _busy = false;
   }
 
-  Widget _key(Widget child, VoidCallback? onTap, [Key? key]) => SizedBox(
-        width: 76,
-        height: 64,
-        child: onTap == null
-            ? null
-            : TextButton(key: key, onPressed: onTap, child: child),
+  static const _gapX = 26.0;
+  static const _gapY = 16.0;
+
+  void _erase() {
+    if (!_busy && _pin.isNotEmpty) {
+      setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    }
+  }
+
+  /// A round key. Without [onTap] it is an empty cell of the same size.
+  Widget _key(double size, Widget child, VoidCallback? onTap,
+      {Key? key, Color? color, double elevation = 0}) {
+    if (onTap == null) {
+      return SizedBox.square(dimension: size);
+    }
+    return TextButton(
+      key: key,
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        fixedSize: Size.square(size),
+        minimumSize: Size.square(size),
+        padding: EdgeInsets.zero,
+        shape: const CircleBorder(),
+        backgroundColor: color,
+        elevation: elevation,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: child,
+    );
+  }
+
+  Widget _row(List<Widget> keys) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [keys[0], const SizedBox(width: _gapX), keys[1], const SizedBox(width: _gapX), keys[2]],
       );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final big = theme.textTheme.headlineSmall;
-    Widget digit(String d) => _key(Text(d, style: big), () => _tap(d), ValueKey('pin$d'));
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.lock_outline, size: 36, color: theme.colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(widget.title, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < pinLength; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(
-                      i < _pin.length ? Icons.circle : Icons.circle_outlined,
-                      size: 16,
-                      color: theme.colorScheme.primary,
+    final scheme = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // As large as the screen allows: the header and the footer take about
+        // 320 points, the four rows of keys get the rest.
+        final size = min(
+          (box.maxHeight - 320 - 3 * _gapY) / 4,
+          (box.maxWidth - 32 - 2 * _gapX) / 3,
+        ).clamp(60.0, 88.0);
+        final style = theme.textTheme.headlineLarge?.copyWith(
+          fontSize: size * 0.39,
+          fontWeight: FontWeight.w500,
+          color: scheme.onSurface,
+        );
+        Widget digit(String d) => _key(
+              size,
+              Text(d, style: style),
+              () => _tap(d),
+              key: ValueKey('pin$d'),
+              color: scheme.surfaceContainerLow,
+              elevation: 1,
+            );
+        // Scrolls only when a small screen cannot hold everything.
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight, minWidth: box.maxWidth),
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Column(
+                  children: [
+                    const Spacer(),
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Icon(Icons.lock_outline, size: 40, color: scheme.primary),
                     ),
-                  ),
-              ],
-            ),
-            SizedBox(
-              height: 40,
-              child: Center(
-                child: Text(
-                  widget.error ?? '',
-                  style: TextStyle(color: theme.colorScheme.error),
-                  textAlign: TextAlign.center,
+                    const SizedBox(height: 20),
+                    Text(
+                      widget.title,
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < pinLength; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 11),
+                            child: Icon(
+                              i < _pin.length ? Icons.circle : Icons.circle_outlined,
+                              size: 20,
+                              color: scheme.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 44,
+                      child: Center(
+                        child: Text(
+                          widget.error ?? '',
+                          style: TextStyle(color: scheme.error),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    for (final row in const [
+                      ['1', '2', '3'],
+                      ['4', '5', '6'],
+                      ['7', '8', '9'],
+                    ]) ...[
+                      _row([for (final d in row) digit(d)]),
+                      const SizedBox(height: _gapY),
+                    ],
+                    _row([
+                      _key(
+                        size,
+                        Icon(Icons.fingerprint, size: size * 0.48),
+                        widget.onBiometric,
+                        color: scheme.primaryContainer,
+                      ),
+                      digit('0'),
+                      _key(size, Icon(Icons.backspace_outlined, size: size * 0.36), _erase),
+                    ]),
+                    const SizedBox(height: 12),
+                    // The same height without a footer, so the keys do not move.
+                    SizedBox(height: 48, child: widget.footer),
+                  ],
                 ),
               ),
             ),
-            for (final row in const [
-              ['1', '2', '3'],
-              ['4', '5', '6'],
-              ['7', '8', '9'],
-            ])
-              Row(mainAxisSize: MainAxisSize.min, children: [for (final d in row) digit(d)]),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _key(const Icon(Icons.fingerprint, size: 30), widget.onBiometric),
-                digit('0'),
-                _key(const Icon(Icons.backspace_outlined), () {
-                  if (!_busy && _pin.isNotEmpty) {
-                    setState(() => _pin = _pin.substring(0, _pin.length - 1));
-                  }
-                }),
-              ],
-            ),
-            if (widget.footer != null) widget.footer!,
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
