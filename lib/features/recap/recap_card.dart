@@ -155,7 +155,7 @@ class RecapCard extends StatelessWidget {
       child: CustomPaint(
         painter: _Ring((percent ?? 0).abs().clamp(0, 100) / 100, accent),
         child: Padding(
-          padding: EdgeInsets.all(size * 0.15),
+          padding: EdgeInsets.all(size * 0.17),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -292,6 +292,7 @@ class RecapCard extends StatelessWidget {
         child: SizedBox(
           height: 10,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < parts.length; i++)
                 Expanded(
@@ -334,6 +335,9 @@ class RecapCard extends StatelessWidget {
 
   Widget _trend(BuildContext context, AppLocalizations l10n, Recap r) {
     final locale = Localizations.localeOf(context).toString();
+    // The tallest month fills the chart, so that the difference is visible.
+    final top = r.months.fold<int>(
+        1, (v, m) => math.max(v, (m.savedPercent ?? 0).abs().clamp(0, 100)));
     return _panel(l10n.recapTrend, [
       SizedBox(
         height: 62,
@@ -353,7 +357,7 @@ class RecapCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Container(
                       width: 20,
-                      height: 3 + 32 * (m.savedPercent ?? 0).abs().clamp(0, 100) / 100,
+                      height: 3 + 34 * (m.savedPercent ?? 0).abs().clamp(0, 100) / top,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(5),
                         gradient: LinearGradient(
