@@ -6,7 +6,6 @@
 .pub-cache/
 .pub/
 build/
-pubspec.lock
 coverage/
 lib/l10n/gen/
 *.g.dart
