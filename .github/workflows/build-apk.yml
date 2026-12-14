@@ -88,7 +88,13 @@ jobs:
             "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-key-alias cashelek \
               --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
               --out Cashelek.apk "$apk"
-            "$tools/apksigner" verify --print-certs Cashelek.apk
+            certs=$("$tools/apksigner" verify --print-certs Cashelek.apk)
+            echo "$certs"
+            # This key was once uploaded to the public repository: never release with it.
+            if echo "$certs" | grep -q be0428810f5f2e29d5414d3665c01c69a426517e29840550d411e67fdde48bf2; then
+              echo "::error::The secrets hold the old leaked key. Replace KEYSTORE_BASE64 and KEYSTORE_PASSWORD with the new one."
+              exit 1
+            fi
             rm "$RUNNER_TEMP/key.p12"
           fi
       - uses: actions/upload-artifact@v4
