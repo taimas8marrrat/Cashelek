@@ -12,6 +12,7 @@ import '../common/format.dart';
 import '../common/widgets.dart';
 import '../import/import_screen.dart';
 import '../operations/operation_form_screen.dart';
+import '../recap/recap_screen.dart';
 import '../reports/reports_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -81,6 +82,13 @@ class HomeScreen extends ConsumerWidget {
                 label: Text(l10n.homeImport),
                 onPressed: () => Navigator.of(context, rootNavigator: true)
                     .push(MaterialPageRoute<void>(builder: (_) => const ImportScreen())),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: Text(l10n.recapOpen),
+                onPressed: () => Navigator.of(context, rootNavigator: true)
+                    .push(MaterialPageRoute<void>(builder: (_) => const RecapScreen())),
               ),
               const SizedBox(height: 8),
               const _MonthCard(),
