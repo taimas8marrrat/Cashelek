@@ -340,7 +340,7 @@ class RecapCard extends StatelessWidget {
         1, (v, m) => math.max(v, (m.savedPercent ?? 0).abs().clamp(0, 100)));
     return _panel(l10n.recapTrend, [
       SizedBox(
-        height: 62,
+        height: 66,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
