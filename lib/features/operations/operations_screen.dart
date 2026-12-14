@@ -20,8 +20,9 @@ class OperationsScreen extends ConsumerWidget {
     final categories = ref.watch(allCategoriesProvider).valueOrNull ?? const [];
     final filter = ref.watch(operationsAccountFilterProvider);
 
-    final accountOf = {
-      for (final a in ref.watch(allAccountsProvider).valueOrNull ?? const []) a.id: a,
+    final accountOf = <int, AccountRow>{
+      for (final a in ref.watch(allAccountsProvider).valueOrNull ?? const <AccountRow>[])
+        a.id: a,
     };
     final categoryOf = {for (final c in categories) c.id: c};
 
