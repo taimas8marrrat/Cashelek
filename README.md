@@ -1,46 +1,52 @@
-# cashelek
+# Cashelek
 
-Personal finance tracker for Android. All data stays on the phone.
-Languages: Kazakh, Russian, English. Working name: "Финансы".
+Учёт личных финансов для Казахстана. Данные хранятся только на вашем устройстве.
+Языки: русский, қазақша, English.
 
-Status: stage 1 (skeleton). See the implementation plan for stages 2-8.
+## Установить
 
-## What is in stage 1
+**Android:** [скачать Cashelek.apk](https://github.com/taimas8marrrat/Cashelek/releases/latest/download/Cashelek.apk),
+открыть файл и разрешить установку из этого источника.
 
-- Material 3 app shell with five tabs (Home, Operations, Accounts, Budgets, Settings)
-- go_router with a stateful bottom navigation
-- Riverpod settings (language, theme) saved on the device
-- Localization (ARB files for kk, ru, en; plural forms)
-- Money type in tiyn plus a parser for bank amount formats (Kaspi, Halyk, Freedom)
-- GitHub Actions: analyze, tests, APK build on a `v*` tag or manual run
+**iPhone:** открыть в Safari [веб-версию](https://taimas8marrrat.github.io/Cashelek/),
+нажать «Поделиться», затем «На экран Домой».
 
-## Run locally
+## Важно знать
+
+- Делайте резервную копию: «Ещё» → «Сохранить резервную копию». В веб-версии
+  очистка данных сайта удаляет всё.
+- Забытый PIN-код восстановить нельзя: остаётся только стереть данные и
+  восстановить их из копии.
+- В веб-версии нет входа по отпечатку и лицу, только PIN.
+
+## Что умеет
+
+- Счета в разных валютах, расходы, доходы, переводы, свои курсы валют
+- Импорт PDF-выписок: Kaspi и Freedom (русский, казахский, английский), Halyk (русский)
+- Бюджеты, цели, сроки платежей, отчёты, журнал изменений
+- Экспорт в CSV, резервная копия, PIN-код
+
+## Для разработчика
 
 ```
 flutter create --platforms=android --org kz.cashelek --project-name cashelek .
 flutter pub get
+dart run build_runner build --delete-conflicting-outputs
 flutter test
 flutter run
 ```
 
-`flutter create .` only adds the missing `android/` folder and does not overwrite `lib/`.
+- Пуш в `main` запускает проверки и публикует веб-версию в ветку `gh-pages`.
+- APK: вкладка Actions, workflow `build`, кнопка «Run workflow».
+- APK подписывается ключом из секретов `KEYSTORE_BASE64` и `KEYSTORE_PASSWORD`.
+  Файл ключа нельзя добавлять в репозиторий.
 
-## Get an APK from GitHub
+## Приватность
 
-1. Push the repository to GitHub.
-2. Run the `build` workflow manually in the Actions tab, or push a tag `v*`.
-3. Open the Actions tab, wait for the `build` workflow, then download `Cashelek.apk`
-   from the Releases page (Android only).
+- Настоящие выписки не коммитятся (`/statements/`, `/private/` в `.gitignore`).
+- В тестах только вымышленные данные.
+- ИИН, телефоны и номера счетов в базу не сохраняются.
 
-The stage 1 APK is signed with the debug key. Release signing is added in stage 7.
+## Переводы
 
-## Privacy rules
-
-- Real bank statements are never committed. `.gitignore` blocks `/statements/`, `/private/`.
-- Tests use only anonymized fixtures in `test/fixtures/`.
-- IIN, phone numbers and account numbers are not stored in the database.
-
-## Translations
-
-Kazakh strings in `lib/l10n/app_kk.arb` were written by an AI and should be checked
-by a native speaker before release.
+Казахский текст (`lib/l10n/app_kk.arb`) написан ИИ, его стоит показать носителю языка.

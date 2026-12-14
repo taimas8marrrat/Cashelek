@@ -23,8 +23,8 @@ jobs:
         run: flutter create --platforms=web --project-name cashelek .
       - name: Name and icons
         run: |
-          sed -i 's|<title>[^<]*</title>|<title>Cashelek</title>|; s|content="cashelek"|content="Cashelek"|' web/index.html
-          sed -i 's|"name": "[^"]*"|"name": "Cashelek"|; s|"short_name": "[^"]*"|"short_name": "Cashelek"|; s|#0175C2|#0F766E|g' web/manifest.json
+          sed -i 's|<title>[^<]*</title>|<title>Cashelek</title>|; s|content="cashelek"|content="Cashelek"|; s|A new Flutter project\.|Учёт личных финансов|g' web/index.html
+          sed -i 's|"name": "[^"]*"|"name": "Cashelek"|; s|"short_name": "[^"]*"|"short_name": "Cashelek"|; s|#0175C2|#0F766E|g; s|A new Flutter project\.|Учёт личных финансов|g' web/manifest.json
           cp branding/web/Icon-*.png web/icons/
           cp branding/web/favicon.png web/favicon.png
       - run: flutter pub get

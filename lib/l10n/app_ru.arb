@@ -114,6 +114,12 @@
   "budgetNew": "Лимит на месяц",
   "budgetLimit": "Лимит",
   "budgetSpent": "Потрачено {spent} из {limit}",
+  "@budgetSpent": {
+    "placeholders": {
+      "spent": {"type": "Object"},
+      "limit": {"type": "Object"}
+    }
+  },
   "budgetLeft": "Осталось {amount}",
   "budgetOver": "Превышен на {amount}",
   "budgetEmpty": "Задайте месячный лимит на категорию расходов",
@@ -124,6 +130,12 @@
   "goalAdd": "Отложить",
   "goalWithdraw": "Снять",
   "goalSaved": "Накоплено {saved} из {target}",
+  "@goalSaved": {
+    "placeholders": {
+      "saved": {"type": "Object"},
+      "target": {"type": "Object"}
+    }
+  },
   "goalMonthly": "Откладывайте {amount} в месяц",
   "goalReached": "Цель достигнута",
   "goalEmpty": "Целей пока нет",
@@ -153,6 +165,12 @@
   "importNeedCategory": "Нужна категория: {count}",
   "importReconciled": "Суммы сходятся с выпиской",
   "importMismatch": "Расхождение с выпиской: {label}, {amount}",
+  "@importMismatch": {
+    "placeholders": {
+      "label": {"type": "Object"},
+      "amount": {"type": "Object"}
+    }
+  },
   "importCommit": "Импортировать: {count}",
   "importDone": "Импортировано операций: {count}",
   "importUndo": "Отменить импорт",
