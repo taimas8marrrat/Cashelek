@@ -233,7 +233,7 @@
   "lockEnable": "PIN-кодты қосу",
   "lockChange": "PIN-кодты өзгерту",
   "lockDisable": "PIN-кодты өшіру",
-  "lockBiometric": "Саусақ ізі немесе бет",
+  "lockBiometric": "Телефон биометриясы",
   "lockEnter": "PIN-кодты енгізіңіз",
   "lockCurrent": "Қазіргі PIN-кодты енгізіңіз",
   "lockNew": "PIN-код ойлап табыңыз",

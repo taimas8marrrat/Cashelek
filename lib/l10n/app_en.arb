@@ -233,7 +233,7 @@
   "lockEnable": "Turn on PIN",
   "lockChange": "Change PIN",
   "lockDisable": "Turn off PIN",
-  "lockBiometric": "Fingerprint or face",
+  "lockBiometric": "Phone biometrics",
   "lockEnter": "Enter your PIN",
   "lockCurrent": "Enter your current PIN",
   "lockNew": "Choose a PIN",

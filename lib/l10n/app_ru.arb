@@ -258,7 +258,7 @@
   "lockEnable": "Включить PIN-код",
   "lockChange": "Сменить PIN-код",
   "lockDisable": "Отключить PIN-код",
-  "lockBiometric": "Отпечаток пальца или лицо",
+  "lockBiometric": "Биометрия телефона",
   "lockEnter": "Введите PIN-код",
   "lockCurrent": "Введите текущий PIN-код",
   "lockNew": "Придумайте PIN-код",
