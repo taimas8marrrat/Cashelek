@@ -12,6 +12,7 @@ import '../../features/budgets/budgets_screen.dart';
 import '../../features/operations/operations_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/home_shell.dart';
+import 'history_stub.dart' if (dart.library.js_interop) 'history_web.dart';
 
 final _rootKey = GlobalKey<NavigatorState>();
 
@@ -21,6 +22,21 @@ final _rootKey = GlobalKey<NavigatorState>();
 class _HistoryForScreens extends NavigatorObserver {
   GoRouter? router;
   var _count = 0;
+
+  /// The browser is closing a screen, so its entry is already gone.
+  var byBrowser = false;
+
+  /// The next address change is our own step back.
+  var ownStep = false;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // Closed from inside the app: take its history entry away too.
+    if (!byBrowser && route is PageRoute && route.settings is! Page) {
+      ownStep = true;
+      historyBack();
+    }
+  }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -33,16 +49,22 @@ class _HistoryForScreens extends NavigatorObserver {
   }
 }
 
-void _closeScreensOnBrowserBack(GoRouter router) {
+void _closeScreensOnBrowserBack(GoRouter router, _HistoryForScreens history) {
   var last = router.routeInformationProvider.value.uri.path;
   router.routeInformationProvider.addListener(() {
     final now = router.routeInformationProvider.value.uri.path;
     final navigator = _rootKey.currentState;
+    if (history.ownStep) {
+      history.ownStep = false;
+      last = now;
+      return;
+    }
     // The tabs are covered while a screen is open, so only the browser can
     // have changed the address.
     if (navigator != null && navigator.canPop()) {
       final back = last;
-      navigator.maybePop();
+      history.byBrowser = true;
+      navigator.maybePop().whenComplete(() => history.byBrowser = false);
       if (now != back) {
         scheduleMicrotask(() => router.go(back));
       }
@@ -106,7 +128,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   history.router = router;
   if (kIsWeb) {
-    _closeScreensOnBrowserBack(router);
+    _closeScreensOnBrowserBack(router, history);
   }
   return router;
 });
