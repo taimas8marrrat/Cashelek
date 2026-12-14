@@ -20,6 +20,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # Printed so that exact versions can be pinned in the repository.
+      - run: cat pubspec.lock
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
@@ -49,7 +51,7 @@ jobs:
       # Data must not leave the phone through system backups.
       - name: Turn off system backup
         run: |
-          sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml\/data_extraction_rules"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
       # Fingerprint and face unlock need this activity type and permission.
       - name: Allow biometrics

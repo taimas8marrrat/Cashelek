@@ -1,4 +1,5 @@
 import 'description_normalizer.dart';
+import 'import_service.dart' show maskPersonalData;
 import 'statement_models.dart';
 
 enum RowKind { expense, income, transferOut, transferIn }
@@ -24,7 +25,7 @@ class RuleInput {
         bankType: row.bankType,
         amountMinor: row.amountMinor,
         rawDescription: row.description,
-        key: normalizeDescription(row.description),
+        key: normalizeDescription(maskPersonalData(row.description)),
       );
 
   final StatementBank bank;

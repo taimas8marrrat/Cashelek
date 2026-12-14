@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ledger_service.dart';
 import '../../data/db/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/queries.dart';
@@ -146,7 +147,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         final from = _accountId;
         final to = _toAccountId;
         if (from == null || to == null) {
-          throw const _Invalid();
+          throw const LedgerException('sameAccount');
         }
         final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
         String? currencyOf(int id) =>
@@ -155,6 +156,10 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         final received = !_editing && sameCurrency
             ? null
             : (_receivedFollows && sameCurrency ? amount : readMoney(_received));
+        // Never copy the sent sum into an account of another currency.
+        if (!sameCurrency && (received == null || received.minor <= 0)) {
+          throw const _Invalid();
+        }
         if (_editing) {
           await ledger.updateTransfer(
             widget.transaction!.transferGroupId!,
@@ -245,6 +250,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
+        persist: false,
         content: Text(l10n.opDeleted),
         action: SnackBarAction(
           label: l10n.actionUndo,

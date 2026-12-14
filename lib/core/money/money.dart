@@ -48,8 +48,9 @@ class Money implements Comparable<Money> {
     var s = input
         .replaceAll(RegExp(r'[\s  ]'), '')
         .replaceAll('−', '-')
-        .replaceAll(RegExp(r'[^\d,.+\-]'), '');
-    if (!RegExp(r'\d').hasMatch(s)) {
+        .replaceAll(RegExp(r'\p{Sc}|KZT|USD|EUR|RUB|тг\.?', unicode: true), '');
+    // Anything else (letters and the like) means this is not an amount.
+    if (!RegExp(r'^[\d,.+\-]+$').hasMatch(s) || !RegExp(r'\d').hasMatch(s)) {
       return null;
     }
 
@@ -81,7 +82,7 @@ class Money implements Comparable<Money> {
       if (count == 1 && after.length <= 2) {
         intPart = s.substring(0, at);
         fracPart = after;
-      } else if (after.length == 3) {
+      } else if (after.length == 3 && !s.startsWith('0') && !s.startsWith(sep)) {
         intPart = s.replaceAll(sep, '');
       } else {
         return null;
@@ -98,6 +99,10 @@ class Money implements Comparable<Money> {
       return null;
     }
 
+    // Longer numbers would overflow and turn into a different amount.
+    if (intPart.length > 13) {
+      return null;
+    }
     final whole = int.tryParse(intPart);
     if (whole == null) {
       return null;

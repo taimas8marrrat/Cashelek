@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/money/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/queries.dart';
+import '../../l10n/gen/app_localizations.dart';
 import 'format.dart';
 
 /// Shows the result of a provider with loading and error states.
@@ -18,7 +19,7 @@ class AsyncBody<T> extends StatelessWidget {
     return value.when(
       data: builder,
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('$e')),
+      error: (e, _) => Center(child: Text(AppLocalizations.of(context).errGeneric)),
     );
   }
 }

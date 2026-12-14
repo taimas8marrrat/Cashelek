@@ -53,7 +53,9 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
       _leftAt = null;
       if (!_locked &&
           left != null &&
-          DateTime.now().difference(left) > LockGate.grace &&
+          // A negative difference means the clock was set back.
+          (DateTime.now().difference(left) > LockGate.grace ||
+              DateTime.now().isBefore(left)) &&
           ref.read(appLockProvider).hasPin) {
         FocusManager.instance.primaryFocus?.unfocus();
         setState(() {

@@ -35,6 +35,11 @@ void main() {
       expect(Money.tryParse(','), isNull);
       expect(Money.tryParse('1,50,00'), isNull);
       expect(Money.tryParse('1-2'), isNull);
+      expect(Money.tryParse('1e5'), isNull);
+      expect(Money.tryParse('12abc34'), isNull);
+      expect(Money.tryParse('0,001'), isNull);
+      expect(Money.tryParse('0.005'), isNull);
+      expect(Money.tryParse('99999999999999999999'), isNull);
     });
   });
 

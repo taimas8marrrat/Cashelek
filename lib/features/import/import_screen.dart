@@ -64,7 +64,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     });
     try {
       final lines = await ref.read(pdfTextExtractorProvider).extractLines(bytes);
-      if (lines.isEmpty) {
+      if (lines.every((l) => l.trim().isEmpty)) {
         throw const StatementParseException('empty');
       }
       final bank = detectBank(lines);
@@ -178,14 +178,26 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     if (result == null) {
       return;
     }
-    await ref.read(importServiceProvider).undoBatch(result.batchId);
-    ref.bump();
-    setState(() {
-      _result = null;
-      _links = const [];
-    });
-    if (mounted) {
-      showMessage(context, l10n.importUndone);
+    if (_busy) {
+      return;
+    }
+    _busy = true;
+    try {
+      await ref.read(importServiceProvider).undoBatch(result.batchId);
+      ref.bump();
+      setState(() {
+        _result = null;
+        _links = const [];
+      });
+      if (mounted) {
+        showMessage(context, l10n.importUndone);
+      }
+    } catch (e) {
+      if (mounted) {
+        showError(context, e);
+      }
+    } finally {
+      _busy = false;
     }
   }
 
@@ -340,8 +352,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(l10n.importMismatch(
-                        c.label,
-                        formatMoney(context, c.differenceMinor, currency),
+                        _checkName(l10n, c.label),
+                        formatMoney(context, c.differenceMinor, _checkCurrency(s, currency)),
                       )),
                     ),
                   ]),
@@ -352,6 +364,27 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       const SizedBox(height: 8),
       for (final r in preview.rows) _rowTile(context, r, categories),
     ];
+  }
+
+  static String _checkName(AppLocalizations l10n, String label) => switch (label) {
+        'balance' => l10n.checkBalance,
+        'income' => l10n.homeIncome,
+        'expense' => l10n.homeExpense,
+        'Покупка' || 'Покупки' => l10n.checkPurchases,
+        'Перевод' || 'Переводы' => l10n.checkTransfers,
+        'Пополнение' || 'Пополнения' => l10n.checkTopUps,
+        'Снятие' || 'Снятия' => l10n.checkWithdrawals,
+        _ => label,
+      };
+
+  /// Freedom totals are always in tenge, whatever the first row is.
+  String _checkCurrency(ParsedStatement s, String fallback) {
+    if (s.bank == StatementBank.freedom) {
+      return 'KZT';
+    }
+    final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+    return accounts.where((a) => a.account.id == _accountId).firstOrNull?.account.currency ??
+        fallback;
   }
 
   Widget _rowTile(BuildContext context, ImportDraftRow r, List<CategoryRow> categories) {
@@ -384,7 +417,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       ImportRowStatus.fresh => r.needsCategory
           ? StatusBadge(
               icon: Icons.error_outline,
-              label: l10n.opCategory,
+              label: l10n.importCategoryMissing,
               color: colors.warning,
               background: colors.warningContainer,
             )
@@ -489,7 +522,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       for (final b in batches)
         Card(
           child: ListTile(
-            title: Text('${nameOf[b.accountId] ?? '—'} · ${l10n.importFound(b.rowCount)}'),
+            title: Text('${nameOf[b.accountId] ?? '—'} · ${l10n.importDone(b.rowCount)}'),
             subtitle: Text(formatDay(context, b.importedAt)),
             trailing: IconButton(
               tooltip: l10n.importUndo,

@@ -181,6 +181,7 @@ class PlanningService {
           ..where((t) =>
               t.deletedAt.isNull() &
               t.type.equals(TxType.expense.name) &
+              t.isAdjustment.equals(false) &
               t.occurredAt.isBiggerOrEqualValue(from) &
               t.occurredAt.isSmallerThanValue(to)))
         .get();

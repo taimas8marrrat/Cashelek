@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/security/app_lock.dart';
+import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/widgets.dart';
 import 'pin_screens.dart';
@@ -36,6 +37,8 @@ class _LockSettingsState extends ConsumerState<LockSettings> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Rebuilt after "erase all data", which removes the PIN.
+    ref.watch(revisionProvider);
     final lock = ref.watch(appLockProvider);
     return Column(
       children: [

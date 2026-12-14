@@ -185,7 +185,7 @@ class _MonthCard extends ConsumerWidget {
     final colors = context.appColors;
     final month = DateTime.now();
     final summary = ref.watch(currentMonthSummaryProvider).valueOrNull;
-    final budgets = ref.watch(budgetStatusesProvider).valueOrNull ?? const <BudgetStatus>[];
+    final budgets = ref.watch(currentMonthBudgetStatusesProvider).valueOrNull ?? const <BudgetStatus>[];
     final income = summary?.incomeMinor ?? 0;
     final expense = summary?.expenseMinor ?? 0;
     final net = summary?.netMinor ?? 0;

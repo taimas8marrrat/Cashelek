@@ -152,7 +152,7 @@ class LinkSuggestion {
 /// operation descriptions (often of other people).
 String maskPersonalData(String text) => text
     .replaceAllMapped(RegExp(r'KZ[0-9A-Z]{14}([0-9A-Z]{4})'), (m) => 'KZ••••${m[1]}')
-    .replaceAll(RegExp(r'(?<![\w])\+?[78][\s(-]?7\d{2}[\s)-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)'), '•••')
+    .replaceAll(RegExp(r'(?<![\w])\+?[78][\s(-]{0,2}7\d{2}[\s)-]{0,2}\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)'), '•••')
     .replaceAll(RegExp(r'(?<!\d)\d{12}(?!\d)'), '•••');
 
 /// Statement import: preview, commit as one batch, undo, and linking pairs
@@ -338,7 +338,10 @@ class ImportService {
   /// description as the note. Returns the batch id for undo.
   Future<ImportResult> commit(ImportPreview preview, {bool setOpening = false}) async {
     final chosen = preview.rows
-        .where((r) => r.include && r.status == ImportRowStatus.fresh)
+        .where((r) =>
+            r.include &&
+            r.status == ImportRowStatus.fresh &&
+            r.row.amountMinor != 0)
         .toList();
     if (chosen.isEmpty) {
       throw const LedgerException('nothingToImport');
@@ -367,6 +370,7 @@ class ImportService {
         throw const LedgerException('nothingToImport');
       }
 
+      Map<String, Object?>? openingSet;
       if (setOpening && await canSetOpening(preview.accountId, preview.statement)) {
         final opening = preview.statement.openingMinor!;
         await (_db.update(_db.accounts)..where((a) => a.id.equals(preview.accountId)))
@@ -374,6 +378,7 @@ class ImportService {
         await _audit('account', '${preview.accountId}', 'update', {
           'openingMinor': {'from': account.openingMinor, 'to': opening},
         });
+        openingSet = {'from': account.openingMinor, 'to': opening};
       }
 
       final batchId = await _db.into(_db.importBatches).insert(
@@ -425,7 +430,11 @@ class ImportService {
         });
 
         if (d.learnRule && categoryId != null) {
-          final key = normalizeDescription(row.description);
+          // No phone numbers in saved rules; long texts must fit the column.
+          var key = normalizeDescription(maskPersonalData(row.description));
+          if (key.length > 120) {
+            key = key.substring(0, 120).trim();
+          }
           if (key.length >= 2 && await _saveRule(key, direction, categoryId, now)) {
             learned++;
           }
@@ -439,6 +448,7 @@ class ImportService {
         'skipped': preview.rows.length - chosen.length,
         'reconciled': preview.statement.reconciled,
         'rulesLearned': learned,
+        if (openingSet != null) 'openingSet': openingSet,
       });
       return ImportResult(batchId, chosen.length, learned);
     });
@@ -543,9 +553,42 @@ class ImportService {
           'importBatchId': batchId,
         });
       }
+      await _restoreOpening(batch);
       await (_db.update(_db.importBatches)..where((b) => b.id.equals(batchId)))
           .write(ImportBatchesCompanion(undoneAt: Value(now)));
       await _audit('import', '$batchId', 'delete', {'rows': rows.length});
+    });
+  }
+
+  /// Puts back the opening balance that this import had replaced, unless the
+  /// owner has changed it since.
+  Future<void> _restoreOpening(ImportBatchRow batch) async {
+    final log = await (_db.select(_db.auditLog)
+          ..where((a) =>
+              a.entityType.equals('import') &
+              a.entityRef.equals('${batch.id}') &
+              a.action.equals('create')))
+        .get();
+    if (log.isEmpty) {
+      return;
+    }
+    final details = jsonDecode(log.last.detailsJson) as Map<String, Object?>;
+    final set = details['openingSet'] as Map<String, Object?>?;
+    if (set == null) {
+      return;
+    }
+    final from = set['from']! as int;
+    final to = set['to']! as int;
+    final account = await (_db.select(_db.accounts)
+          ..where((a) => a.id.equals(batch.accountId)))
+        .getSingleOrNull();
+    if (account == null || account.openingMinor != to) {
+      return;
+    }
+    await (_db.update(_db.accounts)..where((a) => a.id.equals(account.id)))
+        .write(AccountsCompanion(openingMinor: Value(from)));
+    await _audit('account', '${account.id}', 'update', {
+      'openingMinor': {'from': to, 'to': from},
     });
   }
 
@@ -676,6 +719,16 @@ class ImportService {
         transferGroupId: const Value(null),
         updatedAt: Value(now),
       ));
+      // A leg on a deleted account must not come back as income or expense.
+      final gone = await (_db.select(_db.accounts)
+            ..where((a) => a.deletedAt.isNotNull()))
+          .get();
+      await (_db.update(_db.transactions)
+            ..where((t) =>
+                t.id.isIn([out['id']! as int, (details['in']! as Map<String, Object?>)['id']! as int]) &
+                t.accountId.isIn([for (final a in gone) a.id]) &
+                t.deletedAt.isNull()))
+          .write(TransactionsCompanion(deletedAt: Value(_now())));
       await _audit('transfer', groupId, 'unlink', details);
     });
   }

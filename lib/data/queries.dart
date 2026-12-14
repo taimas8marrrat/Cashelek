@@ -95,6 +95,26 @@ final budgetStatusesProvider = FutureProvider<List<BudgetStatus>>((ref) async {
   return ref.watch(planningServiceProvider).budgetStatuses(month);
 });
 
+/// The home screen: budgets of the current month, whatever month is picked.
+final currentMonthBudgetStatusesProvider =
+    FutureProvider<List<BudgetStatus>>((ref) async {
+  ref.watch(revisionProvider);
+  return ref.watch(planningServiceProvider).budgetStatuses(DateTime.now());
+});
+
+/// With deleted ones too: old operations still need their names and currency.
+final allAccountsProvider = FutureProvider<List<AccountRow>>((ref) async {
+  ref.watch(revisionProvider);
+  final db = ref.watch(appDatabaseProvider);
+  return db.select(db.accounts).get();
+});
+
+final allCategoriesProvider = FutureProvider<List<CategoryRow>>((ref) async {
+  ref.watch(revisionProvider);
+  final db = ref.watch(appDatabaseProvider);
+  return db.select(db.categories).get();
+});
+
 final goalsProvider = FutureProvider<List<GoalStatus>>((ref) async {
   ref.watch(revisionProvider);
   return ref.watch(planningServiceProvider).listGoals();

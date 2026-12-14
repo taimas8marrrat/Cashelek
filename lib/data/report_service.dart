@@ -154,12 +154,13 @@ class ReportService {
     Money actual, {
     required String note,
   }) async {
-    final result = await reconcile(accountId, actual);
-    if (result.matches) {
-      return;
-    }
-    final diff = result.differenceMinor;
     await _db.transaction(() async {
+      // Read inside the transaction: a second call sees the first correction.
+      final result = await reconcile(accountId, actual);
+      if (result.matches) {
+        return;
+      }
+      final diff = result.differenceMinor;
       await _ledger.addTransaction(
         accountId: accountId,
         type: diff > 0 ? TxType.income : TxType.expense,

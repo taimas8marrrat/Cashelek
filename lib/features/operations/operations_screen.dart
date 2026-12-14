@@ -17,10 +17,12 @@ class OperationsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final txs = ref.watch(monthTransactionsProvider);
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
-    final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
+    final categories = ref.watch(allCategoriesProvider).valueOrNull ?? const [];
     final filter = ref.watch(operationsAccountFilterProvider);
 
-    final accountOf = {for (final a in accounts) a.account.id: a.account};
+    final accountOf = {
+      for (final a in ref.watch(allAccountsProvider).valueOrNull ?? const []) a.id: a,
+    };
     final categoryOf = {for (final c in categories) c.id: c};
 
     void select(int? id) =>

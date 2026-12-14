@@ -18,7 +18,7 @@ class ReportsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final summary = ref.watch(monthSummaryProvider);
-    final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
+    final categories = ref.watch(allCategoriesProvider).valueOrNull ?? const [];
     final categoryOf = {for (final c in categories) c.id: c};
     return Scaffold(
       appBar: AppBar(title: Text(l10n.reportsTitle)),
@@ -158,7 +158,7 @@ class AuditScreen extends ConsumerWidget {
                 'deadline' => l10n.tabDeadlines,
                 'rule' => l10n.auditRule,
                 'rate' => l10n.ratesTitle,
-                'backup' => l10n.settingsBackup,
+                'backup' => l10n.auditBackup,
                 _ => r.entityType,
               };
               final action = switch (r.action) {
@@ -170,6 +170,7 @@ class AuditScreen extends ConsumerWidget {
                 'link' => l10n.importLinkAction,
                 'unlink' => l10n.opUnlink,
                 'done' => l10n.dlPaid,
+                'contribute' => l10n.auditChanged,
                 _ => r.action,
               };
               final details = _short(context, r.detailsJson);

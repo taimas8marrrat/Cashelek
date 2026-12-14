@@ -120,6 +120,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          maxLength: 60,
           decoration: InputDecoration(labelText: l10n.personName),
         ),
         actions: [
@@ -145,7 +146,14 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
     }
   }
 
+  bool _saving = false;
+
   Future<void> _save() async {
+    // A second tap must not create a second account.
+    if (_saving) {
+      return;
+    }
+    _saving = true;
     try {
       final opening = _opening.text.trim().isEmpty ? Money.zero : Money.tryParse(_opening.text);
       if (opening == null) {
@@ -166,10 +174,12 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
         Navigator.of(context).pop();
       }
     } on LedgerInvalidInput {
+      _saving = false;
       if (mounted) {
         showMessage(context, AppLocalizations.of(context).errInvalidAmount);
       }
     } catch (e) {
+      _saving = false;
       if (mounted) {
         showError(context, e);
       }
@@ -187,6 +197,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
         children: [
           TextField(
             controller: _name,
+            maxLength: 80,
             decoration: InputDecoration(labelText: l10n.accName),
             textCapitalization: TextCapitalization.sentences,
           ),

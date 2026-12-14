@@ -141,5 +141,5 @@ void showError(BuildContext context, Object error) {
 void showMessage(BuildContext context, String text, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), action: action));
+    ..showSnackBar(SnackBar(content: Text(text), action: action, persist: false));
 }

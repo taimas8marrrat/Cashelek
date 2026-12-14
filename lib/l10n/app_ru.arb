@@ -1,4 +1,11 @@
 {
+  "auditBackup": "Резервная копия",
+  "importCategoryMissing": "Нужна категория",
+  "checkWithdrawals": "Снятия",
+  "checkTopUps": "Пополнения",
+  "checkTransfers": "Переводы",
+  "checkPurchases": "Покупки",
+  "checkBalance": "Остаток",
   "@@locale": "ru",
   "appTitle": "Cashelek",
   "navHome": "Главная",
@@ -158,7 +165,7 @@
   "importBanks": "Выписки Kaspi и Freedom на русском, казахском и английском, Halyk на русском",
   "importIntoAccount": "Загрузить в счёт",
   "importReading": "Читаю файл…",
-  "importErrorRead": "Не удалось прочитать файл. Нужна выписка в PDF с текстом, не скан.",
+  "importErrorRead": "Не удалось прочитать файл. Нужна выписка в PDF с текстом, не скан. Выписка Halyk поддерживается только на русском.",
   "importErrorBank": "Банк не распознан",
   "importFound": "Операций в выписке: {count}",
   "importDuplicates": "Уже есть в приложении: {count}",
@@ -175,7 +182,7 @@
   "importDone": "Импортировано операций: {count}",
   "importUndo": "Отменить импорт",
   "importUndone": "Импорт отменён",
-  "importLearn": "Запомнить для этого магазина",
+  "importLearn": "Запомнить для таких операций",
   "importDuplicate": "Дубль",
   "importOtherCurrency": "Другая валюта",
   "importSuggested": "предложено",
@@ -223,7 +230,7 @@
   "auditChanged": "изменено",
   "auditDeleted": "удалено",
   "auditRestored": "восстановлено",
-  "importWrongBank": "Это выписка другого банка, чем у счёта «{name}». Проверьте выбор.",
+  "importWrongBank": "Банк в выписке не совпадает с банком счёта «{name}». Проверьте выбор.",
   "@importWrongBank": {
     "placeholders": {
       "name": {

@@ -105,7 +105,10 @@ class _BudgetsTab extends ConsumerWidget {
     }
     int? categoryId = current?.category.id ?? options.firstOrNull?.id;
     final limit = TextEditingController(
-      text: current == null ? '' : '${current.limitMinor ~/ 100}',
+      text: current == null
+          ? ''
+          : '${current.limitMinor ~/ 100}'
+              '${current.limitMinor % 100 == 0 ? '' : ',${(current.limitMinor % 100).toString().padLeft(2, '0')}'}',
     );
     final action = await showDialog<String>(
       context: context,
@@ -404,10 +407,14 @@ class _GoalsTab extends ConsumerWidget {
     if (ok != true || !context.mounted) {
       return;
     }
+    if (amount == null || amount.minor <= 0) {
+      showMessage(context, l10n.errInvalidAmount);
+      return;
+    }
     try {
       await ref.read(planningServiceProvider).addToGoal(
             g.goal.id,
-            Money((amount?.minor ?? 0) * sign),
+            Money(amount.minor * sign),
           );
       ref.bump();
     } catch (e) {
@@ -497,6 +504,10 @@ class _DeadlinesTab extends ConsumerWidget {
     if (ok != true || !context.mounted) {
       return;
     }
+    if (amount.text.trim().isNotEmpty && (money == null || money.minor <= 0)) {
+      showMessage(context, l10n.errInvalidAmount);
+      return;
+    }
     try {
       await ref.read(planningServiceProvider).createDeadline(
             title: text,
@@ -518,6 +529,9 @@ class DeadlineTile extends ConsumerWidget {
   const DeadlineTile({super.key, required this.deadline});
 
   final DeadlineRow deadline;
+
+  /// When "paid" was last tapped, so that a double tap does not skip a month.
+  static final _lastPaid = <int, DateTime>{};
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -546,6 +560,12 @@ class DeadlineTile extends ConsumerWidget {
             tooltip: l10n.dlPaid,
             icon: const Icon(Icons.check_circle_outline),
             onPressed: () async {
+              final now = DateTime.now();
+              final last = _lastPaid[deadline.id];
+              if (last != null && now.difference(last) < const Duration(seconds: 1)) {
+                return;
+              }
+              _lastPaid[deadline.id] = now;
               final planning = ref.read(planningServiceProvider);
               // The tile may be gone when "undo" is tapped.
               final revision = ref.read(revisionProvider.notifier);

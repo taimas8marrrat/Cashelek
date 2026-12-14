@@ -24,6 +24,7 @@ Future<String?> _askText(
       content: TextField(
         controller: controller,
         autofocus: true,
+        maxLength: 60,
         decoration: InputDecoration(labelText: label),
       ),
       actions: [

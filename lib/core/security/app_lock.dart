@@ -41,9 +41,13 @@ class AppLock {
       return Duration.zero;
     }
     final left = DateTime.fromMillisecondsSinceEpoch(until).difference(_now());
-    // A changed phone clock must not lock the owner out for long.
-    if (left.isNegative || left > pause) {
+    if (left.isNegative) {
       return Duration.zero;
+    }
+    // The phone clock was set back: keep the pause, but never longer than one.
+    if (left > pause) {
+      _prefs.setInt(_until, _now().add(pause).millisecondsSinceEpoch);
+      return pause;
     }
     return left;
   }

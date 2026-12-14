@@ -72,6 +72,10 @@ Future<void> restoreAction(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   final picked = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
   final bytes = picked?.files.single.bytes;
+  // The picker keeps a copy of the backup in the app cache.
+  try {
+    await FilePicker.platform.clearTemporaryFiles();
+  } catch (_) {}
   if (bytes == null || !context.mounted) {
     return;
   }
