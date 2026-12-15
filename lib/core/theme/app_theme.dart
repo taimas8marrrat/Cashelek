@@ -1,5 +1,6 @@
 import 'dart:ui' show FontFeature;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Colors that Material's [ColorScheme] has no role for. Meaning is never
@@ -178,6 +179,15 @@ class AppTheme {
     );
 
     return base.copyWith(
+      // Ripples and sliding screens are what a phone's browser draws slowest:
+      // in the web version a tap is shown by a short colour change, and the
+      // screen changes with a quick fade.
+      splashFactory: kIsWeb ? NoSplash.splashFactory : null,
+      pageTransitionsTheme: kIsWeb
+          ? PageTransitionsTheme(builders: {
+              for (final p in TargetPlatform.values) p: const _FadeTransitions(),
+            })
+          : null,
       textTheme: text,
       scaffoldBackgroundColor: scheme.surface,
       extensions: [colors],
@@ -271,5 +281,20 @@ class AppTheme {
       labelMedium: f(t.labelMedium),
       labelSmall: f(t.labelSmall),
     );
+  }
+}
+
+class _FadeTransitions extends PageTransitionsBuilder {
+  const _FadeTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut), child: child);
   }
 }
