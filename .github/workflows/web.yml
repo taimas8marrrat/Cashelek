@@ -25,6 +25,10 @@ jobs:
         run: |
           sed -i 's|<title>[^<]*</title>|<title>Cashelek</title>|; s|content="cashelek"|content="Cashelek"|; s|A new Flutter project\.|Учёт личных финансов|g' web/index.html
           sed -i 's|"name": "[^"]*"|"name": "Cashelek"|; s|"short_name": "[^"]*"|"short_name": "Cashelek"|; s|#0175C2|#0F766E|g; s|A new Flutter project\.|Учёт личных финансов|g' web/manifest.json
+          # iPhones draw three times as many pixels per side; two is enough and
+          # much lighter for the browser.
+          cp branding/web/cap-pixel-ratio.js web/cap-pixel-ratio.js
+          sed -i 's|</head>|  <script src="cap-pixel-ratio.js"></script>\n</head>|' web/index.html
           cp branding/web/Icon-*.png web/icons/
           cp branding/web/favicon.png web/favicon.png
       - run: flutter pub get
