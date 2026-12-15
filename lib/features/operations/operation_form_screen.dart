@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/ledger_service.dart';
@@ -119,8 +120,14 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
     });
   }
 
-  String _plain(int minor) =>
-      '${minor ~/ 100}${minor % 100 == 0 ? '' : ',${(minor % 100).toString().padLeft(2, '0')}'}';
+  String _plain(int minor) => ThousandsFormatter()
+      .formatEditUpdate(
+        TextEditingValue.empty,
+        TextEditingValue(
+          text: '${minor ~/ 100}${minor % 100 == 0 ? '' : ',${(minor % 100).toString().padLeft(2, '0')}'}',
+        ),
+      )
+      .text;
 
   @override
   void dispose() {
@@ -338,6 +345,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                               }
                             },
                             autofocus: !_editing,
+                            inputFormatters: [ThousandsFormatter()],
                             textAlign: TextAlign.center,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             style: Theme.of(context)

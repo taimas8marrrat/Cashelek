@@ -501,6 +501,7 @@ class AccountDetailScreen extends ConsumerWidget {
                 TextField(
                   controller: controller,
                   autofocus: true,
+                  inputFormatters: [ThousandsFormatter(allowNegative: true)],
                   keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   decoration: InputDecoration(labelText: l10n.accActual),
                   onChanged: (_) => setState(() {}),
