@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,7 +23,11 @@ class HomeShell extends ConsumerWidget {
       // Smaller labels on very narrow phones, so that none breaks in two.
       bottomNavigationBar: MediaQuery.withClampedTextScaling(
         maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 0.8 : 1.3,
-        child: NavigationBar(
+        // On iPhones (the web version) the rounded screen corners cut off the
+        // first and last labels, so the bar is drawn a little inside them.
+        child: Padding(
+          padding: kIsWeb ? const EdgeInsets.fromLTRB(10, 0, 10, 6) : EdgeInsets.zero,
+          child: NavigationBar(
         selectedIndex: navigationShell.currentIndex,
         onDestinationSelected: (index) => navigationShell.goBranch(
           index,
@@ -63,7 +68,7 @@ class HomeShell extends ConsumerWidget {
             label: l10n.navSettings,
           ),
         ],
-      )),
+      ))),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/money/money.dart';
@@ -70,7 +71,7 @@ class MonthSwitcher extends ConsumerWidget {
 }
 
 /// Text field for money input. Reads the value with [Money.tryParse].
-class MoneyField extends StatelessWidget {
+class MoneyField extends StatefulWidget {
   const MoneyField({
     super.key,
     required this.controller,
@@ -88,12 +89,115 @@ class MoneyField extends StatelessWidget {
   final bool allowNegative;
 
   @override
+  State<MoneyField> createState() => _MoneyFieldState();
+}
+
+class _MoneyFieldState extends State<MoneyField> {
+  late final _formatter = ThousandsFormatter(allowNegative: widget.allowNegative);
+
+  @override
+  void initState() {
+    super.initState();
+    // A value put in by the app (an amount being edited) is grouped too.
+    final c = widget.controller;
+    if (c.text.isNotEmpty) {
+      c.value = _formatter.formatEditUpdate(TextEditingValue.empty, c.value);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      keyboardType: TextInputType.numberWithOptions(decimal: true, signed: allowNegative),
-      decoration: InputDecoration(labelText: label, suffixText: suffix),
+      controller: widget.controller,
+      onChanged: widget.onChanged,
+      inputFormatters: [_formatter],
+      keyboardType:
+          TextInputType.numberWithOptions(decimal: true, signed: widget.allowNegative),
+      decoration: InputDecoration(labelText: widget.label, suffixText: widget.suffix),
+    );
+  }
+}
+
+/// Puts a space between thousands while typing: 1000000 becomes 1 000 000.
+/// The space is a no-break one, which the amount parser ignores.
+class ThousandsFormatter extends TextInputFormatter {
+  ThousandsFormatter({this.allowNegative = false});
+
+  final bool allowNegative;
+  static const _gap = '\u00A0';
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue value) {
+    final text = value.text;
+    final cursor = value.selection.isValid ? value.selection.extentOffset : text.length;
+    var negative = false;
+    final integer = StringBuffer();
+    var fraction = StringBuffer();
+    var hasSeparator = false;
+    var separator = ',';
+    // How many typed characters (not spaces) stand before the cursor.
+    var before = 0;
+    for (var i = 0; i < text.length; i++) {
+      final ch = text[i];
+      var kept = false;
+      if (RegExp(r'\d').hasMatch(ch)) {
+        if (hasSeparator) {
+          if (fraction.length < 2) {
+            fraction.write(ch);
+            kept = true;
+          }
+        } else if (integer.length < 13) {
+          integer.write(ch);
+          kept = true;
+        }
+      } else if ((ch == ',' || ch == '.') && !hasSeparator) {
+        hasSeparator = true;
+        separator = ch == '.' ? '.' : ',';
+        kept = true;
+      } else if ((ch == '-' || ch == '\u2212') && allowNegative && i == 0) {
+        negative = true;
+        kept = true;
+      }
+      if (kept && i < cursor) {
+        before++;
+      }
+    }
+    final digits = integer.toString();
+    final out = StringBuffer(negative ? '-' : '');
+    final offsets = <int>[out.length];
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        out.write(_gap);
+      }
+      out.write(digits[i]);
+      offsets.add(out.length);
+    }
+    var tail = '';
+    if (hasSeparator) {
+      tail = '$separator$fraction';
+    }
+    out.write(tail);
+    final result = out.toString();
+
+    // Put the cursor after the same typed character as before.
+    var position = result.length;
+    var seen = 0;
+    if (before == 0) {
+      position = 0;
+    } else {
+      for (var i = 0; i < result.length; i++) {
+        if (result[i] != _gap) {
+          seen++;
+        }
+        if (seen == before) {
+          position = i + 1;
+          break;
+        }
+      }
+    }
+    return TextEditingValue(
+      text: result,
+      selection: TextSelection.collapsed(offset: position),
     );
   }
 }
