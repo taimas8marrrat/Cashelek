@@ -26,7 +26,8 @@ jobs:
 
   apk:
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    # A pull request gets an APK to try (an artifact of the run), not a release.
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,13 +52,9 @@ jobs:
         run: |
           sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml\/data_extraction_rules"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
-      # Fingerprint and face unlock need this activity type and permission.
-      - name: Allow biometrics
-        run: |
-          activity=$(find android/app/src/main -name MainActivity.kt)
-          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$activity"
-          grep -q 'FlutterFragmentActivity()' "$activity"
-          sed -i 's/<application/<uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+      # Reading bank notifications, reminders, fingerprint and face unlock.
+      - name: Add the app's own Android code
+        run: python3 android_native/apply.py
       - name: Apply launcher icon
         run: cp -r branding/android-res/. android/app/src/main/res/
       - run: flutter pub get
@@ -104,6 +101,7 @@ jobs:
       # A release holds the .apk itself (artifacts are always zipped and need
       # a GitHub login).
       - name: Publish release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}

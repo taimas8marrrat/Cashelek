@@ -170,6 +170,7 @@ class AuditScreen extends ConsumerWidget {
                 'link' => l10n.importLinkAction,
                 'unlink' => l10n.opUnlink,
                 'done' => l10n.dlPaid,
+                'capture' => l10n.auditCaptured,
                 'contribute' => l10n.auditChanged,
                 _ => r.action,
               };

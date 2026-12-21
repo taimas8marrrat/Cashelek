@@ -23,6 +23,7 @@
 
 - Счета в разных валютах, расходы, доходы, переводы, свои курсы валют
 - Импорт PDF-выписок: Kaspi и Freedom (русский, казахский, английский), Halyk (русский)
+- Автоучёт платежей из уведомлений Kaspi и Halyk (только Android)
 - Бюджеты, цели, сроки платежей, отчёты, журнал изменений
 - Экспорт в CSV, резервная копия, PIN-код
 
@@ -30,6 +31,8 @@
 
 ```
 flutter create --platforms=android --org kz.cashelek --project-name cashelek .
+python3 android_native/apply.py
+cp -r branding/android-res/. android/app/src/main/res/
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter test

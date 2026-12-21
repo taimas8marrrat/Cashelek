@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../capture/capture_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/brand/brand_mark.dart';
 import '../../data/planning_service.dart';
@@ -8,6 +9,7 @@ import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
+import '../capture/review_screen.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../import/import_screen.dart';
@@ -75,6 +77,7 @@ class HomeScreen extends ConsumerWidget {
             children: [
               const _BalanceCard(),
               const SizedBox(height: 8),
+              const _ReviewCard(),
               _AccountStrip(accounts: list),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -115,6 +118,36 @@ class _BalanceCard extends ConsumerWidget {
       note: balance != null && balance.missingRates.isNotEmpty
           ? l10n.labelMissingRates(balance.missingRates.join(', '))
           : null,
+    );
+  }
+}
+
+/// Payments from notifications that wait for a category.
+class _ReviewCard extends ConsumerWidget {
+  const _ReviewCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(captureInboxProvider).valueOrNull?.toReview.length ?? 0;
+    if (count == 0) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: IconBadge(
+            icon: Icons.fact_check_outlined,
+            color: colors.warning,
+            background: colors.warningContainer,
+          ),
+          title: Text(AppLocalizations.of(context).reviewHome(count)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openReview(context),
+        ),
+      ),
     );
   }
 }
