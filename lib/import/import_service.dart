@@ -196,26 +196,6 @@ class ImportService {
               t.isAdjustment.equals(false) &
               t.deletedAt.isNull()))
         .get();
-    final matched = <int>{};
-    bool takeManual(ParsedRow row) {
-      for (final t in manual) {
-        final incoming = t.type == TxType.income || t.type == TxType.transferIn;
-        if (matched.contains(t.id) ||
-            incoming != row.isIncome ||
-            t.amountMinor != row.amountMinor.abs()) {
-          continue;
-        }
-        final days = DateTime.utc(t.occurredAt.year, t.occurredAt.month, t.occurredAt.day)
-            .difference(DateTime.utc(row.date.year, row.date.month, row.date.day))
-            .inDays;
-        if (days.abs() <= 1) {
-          matched.add(t.id);
-          return true;
-        }
-      }
-      return false;
-    }
-
     final categories = await _db.select(_db.categories).get();
     final idByKey = {
       for (final c in categories)
@@ -226,15 +206,22 @@ class ImportService {
         .get();
 
     final occurrences = occurrenceNumbers(statement.rows);
+    final hashes = [
+      for (var i = 0; i < statement.rows.length; i++)
+        importHash(
+          accountKey: 'acc$accountId',
+          row: statement.rows[i],
+          occurrence: occurrences[i],
+        ),
+    ];
+    final entered = _matchManual(statement.rows, manual, skip: {
+      for (var i = 0; i < hashes.length; i++)
+        if (statement.rows[i].currency != account.currency || known.contains(hashes[i])) i,
+    });
     final drafts = <ImportDraftRow>[];
     for (var i = 0; i < statement.rows.length; i++) {
       final row = statement.rows[i];
-      final hash = importHash(
-        accountKey: 'acc$accountId',
-        row: row,
-        occurrence: occurrences[i],
-      );
-
+      final hash = hashes[i];
       final input = RuleInput.fromRow(statement.bank, row);
       final direction =
           row.isIncome ? CategoryKind.income : CategoryKind.expense;
@@ -271,7 +258,7 @@ class ImportService {
         status = ImportRowStatus.fresh;
       }
 
-      final matchesManual = status == ImportRowStatus.fresh && takeManual(row);
+      final matchesManual = entered.contains(i);
 
       drafts.add(ImportDraftRow(
         index: i,
@@ -295,6 +282,68 @@ class ImportService {
       accountId: accountId,
       rows: drafts,
     );
+  }
+
+  /// Indexes of the rows that are already in the app: typed in by hand or
+  /// read from a notification. Rows of the same day are paired first, so that
+  /// equal daily payments do not take each other's place.
+  static Set<int> _matchManual(
+    List<ParsedRow> rows,
+    List<TransactionRow> manual, {
+    required Set<int> skip,
+  }) {
+    final taken = <int>{};
+    final matched = <int>{};
+    for (final maxDays in const [0, 1]) {
+      for (var i = 0; i < rows.length; i++) {
+        final row = rows[i];
+        if (skip.contains(i) || matched.contains(i)) {
+          continue;
+        }
+        for (final t in manual) {
+          final incoming = t.type == TxType.income || t.type == TxType.transferIn;
+          if (taken.contains(t.id) ||
+              incoming != row.isIncome ||
+              t.amountMinor != row.amountMinor.abs()) {
+            continue;
+          }
+          final days = DateTime.utc(t.occurredAt.year, t.occurredAt.month, t.occurredAt.day)
+              .difference(DateTime.utc(row.date.year, row.date.month, row.date.day))
+              .inDays;
+          if (days.abs() <= maxDays) {
+            taken.add(t.id);
+            matched.add(i);
+            break;
+          }
+        }
+      }
+    }
+    return matched;
+  }
+
+  /// Category for a single operation: personal rules first, then the
+  /// built-in ones. Null when none fits.
+  Future<int?> suggestCategory(RuleInput input) async {
+    final rules = await (_db.select(_db.userRules)
+          ..where((r) => r.deletedAt.isNull()))
+        .get();
+    final mine = _bestUserRule(
+      rules,
+      input.isIncome ? CategoryKind.income : CategoryKind.expense,
+      input.key,
+    );
+    if (mine != null) {
+      return mine.categoryId;
+    }
+    final key = classifyWithSeedRules(input).categoryKey;
+    return key == null ? null : systemCategoryId(key);
+  }
+
+  Future<int?> systemCategoryId(String key) async {
+    final row = await (_db.select(_db.categories)
+          ..where((c) => c.nameKey.equals(key) & c.deletedAt.isNull()))
+        .getSingleOrNull();
+    return row?.id;
   }
 
   UserRuleRow? _bestUserRule(
@@ -457,12 +506,7 @@ class ImportService {
         });
 
         if (d.learnRule && categoryId != null) {
-          // No phone numbers in saved rules; long texts must fit the column.
-          var key = normalizeDescription(maskPersonalData(row.description));
-          if (key.length > 120) {
-            key = key.substring(0, 120).trim();
-          }
-          if (key.length >= 2 && await _saveRule(key, direction, categoryId, now)) {
+          if (await learnRule(row.description, direction, categoryId)) {
             learned++;
           }
         }
@@ -489,6 +533,17 @@ class ImportService {
       throw const LedgerException('categoryNotFound');
     }
     return row.kind;
+  }
+
+  /// Remembers [categoryId] for the shop named in [description]. Call it
+  /// inside a database transaction. True when a rule was added or changed.
+  Future<bool> learnRule(String description, CategoryKind direction, int categoryId) async {
+    // No phone numbers in saved rules; long texts must fit the column.
+    var key = normalizeDescription(maskPersonalData(description));
+    if (key.length > 120) {
+      key = key.substring(0, 120).trim();
+    }
+    return key.length >= 2 && await _saveRule(key, direction, categoryId, _now());
   }
 
   /// True when a new rule was created or an existing one was changed.

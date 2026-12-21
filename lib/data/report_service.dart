@@ -255,6 +255,7 @@ class ReportService {
       'goalEntries': await dump(_db.goalEntries),
       'deadlines': await dump(_db.deadlines),
       'exchangeRates': await dump(_db.exchangeRates),
+      'capturedNotifications': await dump(_db.capturedNotifications),
     };
     return jsonEncode(data);
   }
@@ -272,6 +273,7 @@ class ReportService {
 
   /// Children before parents.
   List<TableInfo<Table, dynamic>> get _tables => [
+        _db.capturedNotifications,
         _db.exchangeRates,
         _db.deadlines,
         _db.goalEntries,
@@ -360,6 +362,12 @@ class ReportService {
         }
         for (final r in list('exchangeRates')) {
           await _db.into(_db.exchangeRates).insert(RateRow.fromJson(r));
+        }
+        // Backups made before schema 5 have no captured notifications.
+        if (root.containsKey('capturedNotifications')) {
+          for (final r in list('capturedNotifications')) {
+            await _db.into(_db.capturedNotifications).insert(CapturedRow.fromJson(r));
+          }
         }
         await writeAudit(_db, _now(), 'backup', 'restore', 'restore', {
           'createdAt': root['createdAt'],

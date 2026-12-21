@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../capture/capture_platform.dart';
+import '../capture/capture_settings_screen.dart';
 import '../lock/lock_settings.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -56,6 +58,12 @@ class SettingsScreen extends ConsumerWidget {
               onSelected: controller.setLanguage,
             ),
           ),
+          if (CapturePlatform.isSupported)
+            ListTile(
+              leading: const IconBadge(icon: Icons.bolt_outlined),
+              title: Text(l10n.captureTitle),
+              onTap: () => _open(context, const CaptureSettingsScreen()),
+            ),
           ListTile(
             leading: const IconBadge(icon: Icons.category_outlined),
             title: Text(l10n.catTitle),

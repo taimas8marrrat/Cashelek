@@ -200,3 +200,32 @@ class ExchangeRates extends Table {
   @override
   Set<Column> get primaryKey => {currency};
 }
+
+/// recorded: became an operation. matched: that operation was already here.
+/// unrecognised: the form of the text is not known, nothing was recorded.
+/// dismissed: taken back or hidden by the user.
+enum CaptureStatus { recorded, matched, unrecognised, dismissed }
+
+/// Bank notifications that were read, to never record one twice.
+@DataClassName('CapturedRow')
+class CapturedNotifications extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get bankKey => text()();
+
+  /// SHA-256 of the text: enough to notice a repeat.
+  TextColumn get textHash => text()();
+
+  /// Only for unrecognised ones.
+  TextColumn get rawText => text().nullable()();
+  DateTimeColumn get postedAt => dateTime()();
+  TextColumn get status => textEnum<CaptureStatus>()();
+  IntColumn get transactionId =>
+      integer().nullable().references(Transactions, #id)();
+
+  /// The user has seen it, even if it stays without a category.
+  BoolColumn get reviewed => boolean().withDefault(const Constant(false))();
+
+  /// Names a shop, so the chosen category can be remembered for it.
+  BoolColumn get learnable => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+}

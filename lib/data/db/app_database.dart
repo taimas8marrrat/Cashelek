@@ -20,12 +20,13 @@ part 'app_database.g.dart';
   GoalEntries,
   Deadlines,
   ExchangeRates,
+  CapturedNotifications,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -52,6 +53,9 @@ class AppDatabase extends _$AppDatabase {
             if (from >= 3) {
               await m.addColumn(deadlines, deadlines.repeatDay);
             }
+          }
+          if (from < 5) {
+            await m.createTable(capturedNotifications);
           }
         },
         beforeOpen: (details) async {
