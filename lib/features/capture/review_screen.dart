@@ -121,8 +121,9 @@ class _OperationTile extends ConsumerWidget {
       ),
       subtitle: Text(
         [
+          if (op.maybeRepeat) l10n.reviewMaybeRepeat,
           if (t.note.isNotEmpty) t.note,
-          if (!waiting) isTransfer ? l10n.opTransfer : categoryTitle(l10n, category),
+          if (!waiting || t.categoryId != null) isTransfer ? l10n.opTransfer : categoryTitle(l10n, category),
           if (account != null) account.name,
           '${formatDay(context, t.occurredAt)}, $time',
         ].join(' · '),
@@ -201,12 +202,16 @@ class _OperationTile extends ConsumerWidget {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  for (final c in <CategoryRow?>[...categories, if (waiting) null])
+                  for (final c in <CategoryRow?>[
+                    ...categories,
+                    if (waiting && op.transaction.categoryId == null) null,
+                  ])
                     ChoiceChip(
                       showCheckmark: false,
                       avatar: Icon(categoryIcon(c), size: 18),
                       label: Text(categoryTitle(l10n, c)),
-                      selected: !waiting && c?.id == op.transaction.categoryId,
+                      selected: (!waiting || op.transaction.categoryId != null) &&
+                          c?.id == op.transaction.categoryId,
                       onSelected: (_) => Navigator.pop(sheet, [c?.id]),
                     ),
                 ],

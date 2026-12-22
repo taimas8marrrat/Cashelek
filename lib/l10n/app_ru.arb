@@ -347,6 +347,7 @@
   "reviewRecorded": "Записаны автоматически за 14 дней",
   "reviewUnrecognised": "Не распознаны",
   "reviewUnrecognisedHint": "Эти сообщения не записаны. Если это платёж, добавьте его вручную.",
+  "reviewMaybeRepeat": "Возможно, повтор",
   "reviewUndo": "Отменить запись",
   "reviewRemember": "Запомним выбор для «{shop}»",
   "@reviewRemember": {"placeholders": {"shop": {"type": "String"}}},

@@ -322,6 +322,7 @@
   "reviewRecorded": "Recorded automatically in 14 days",
   "reviewUnrecognised": "Not recognised",
   "reviewUnrecognisedHint": "These messages were not recorded. If one is a payment, add it by hand.",
+  "reviewMaybeRepeat": "May be a repeat",
   "reviewUndo": "Undo this record",
   "reviewRemember": "The choice will be remembered for “{shop}”",
   "@reviewRemember": {"placeholders": {"shop": {"type": "String"}}},
