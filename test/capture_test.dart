@@ -227,6 +227,90 @@ void main() {
       expect(await ledger.listTransactions(), hasLength(1));
     });
 
+    group('with a clock', () {
+      late DateTime now;
+      late int halykAccount;
+      setUp(() async {
+        now = DateTime(2026, 12, 12, 8);
+        DateTime clock() => now;
+        ledger = LedgerService(db, clock: clock);
+        importer = ImportService(db, clock: clock);
+        capture = CaptureService(db, ledger, importer, clock: clock);
+        halykAccount = await ledger.createAccount(name: 'Halyk', bankKey: 'halyk');
+      });
+      Future<void> import(DateTime d) async =>
+          importer.commit(await importer.preview(statement([d]), account));
+
+      for (final (name, at, day) in [
+        ('yesterday', DateTime(2026, 12, 12, 8), DateTime(2026, 12, 11)),
+        ('earlier today', DateTime(2026, 12, 12, 14), DateTime(2026, 12, 12)),
+      ]) {
+        test('an equal payment after a statement with one from $name is recorded', () async {
+          now = at;
+          await import(day);
+          now = DateTime(2026, 12, 12, 20);
+          await capture.record(kaspi, raw(purchase, DateTime(2026, 12, 12, 18)), account);
+          expect(await ledger.listTransactions(), hasLength(2));
+          expect((await capture.inbox()).toReview, hasLength(1));
+        });
+      }
+
+      test('undoing an import keeps the payment that a notification reported', () async {
+        now = DateTime(2026, 12, 12, 14);
+        final at = DateTime(2026, 12, 12, 10);
+        await import(day);
+        await capture.record(kaspi, raw(purchase, at), account);
+        final batch = (await importer.listBatches()).single.id;
+        await importer.undoBatch(batch);
+        final kept = (await ledger.listTransactions()).single;
+        expect((kept.importBatchId, kept.importHash, kept.occurredAt), (null, null, at));
+        expect((await capture.inbox()).toReview, hasLength(1));
+        // The same statement again does not double it.
+        final p = await importer.preview(statement([day]), account);
+        expect(p.rows.single.matchesManual, isTrue);
+      });
+
+      test('a transfer between own banks is offered though both sides have categories', () async {
+        now = DateTime(2026, 12, 12, 20);
+        final at = DateTime(2026, 12, 12, 18);
+        await capture.record(
+            kaspi, raw('Перевод: 5 000 ₸ Иван П. Доступно: 5 000 ₸', at), account);
+        await capture.record(halyk,
+            raw('Иван П. Отправил вам: 5 000 ₸', at.add(const Duration(minutes: 1))), halykAccount);
+        final link = (await capture.inbox()).links.single;
+        await importer.linkAsTransfer(link.outTransactionId, link.inTransactionId);
+        expect((await capture.inbox()).links, isEmpty);
+      });
+
+      test('equal sums hours apart are not offered as a transfer', () async {
+        now = DateTime(2026, 12, 12, 20);
+        final at = DateTime(2026, 12, 12, 10);
+        await capture.record(
+            kaspi, raw('Перевод: 5 000 ₸ Иван П. Доступно: 5 000 ₸', at), account);
+        await capture.record(halyk,
+            raw('Анна К. Отправила вам: 5 000 ₸', at.add(const Duration(hours: 5))), halykAccount);
+        expect((await capture.inbox()).links, isEmpty);
+      });
+
+      test('the same transfer twice in 2 minutes is recorded and marked', () async {
+        const text = 'Перевод: 6 000 ₸ Получатель: Иван П.';
+        final at = DateTime(2026, 12, 12, 7);
+        await capture.record(halyk, raw(text, at), halykAccount);
+        await capture.record(
+            halyk, raw(text, at.add(const Duration(minutes: 1))), halykAccount);
+        await capture.record(
+            halyk, raw(text, at.add(const Duration(minutes: 30))), halykAccount);
+        final inbox = await capture.inbox();
+        expect(await ledger.listTransactions(), hasLength(3));
+        final op = inbox.toReview.single;
+        expect(op.maybeRepeat, isTrue);
+        // "It is a real payment": it stays and asks no more.
+        await capture.confirm(op, op.transaction.categoryId);
+        expect((await capture.inbox()).toReview, isEmpty);
+        expect(await ledger.listTransactions(), hasLength(3));
+      });
+    });
+
     test('backup keeps captured rows; an older one without them restores', () async {
       final planning = PlanningService(db);
       final reports = ReportService(db, ledger, planning);

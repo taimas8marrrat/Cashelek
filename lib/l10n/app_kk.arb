@@ -322,6 +322,7 @@
   "reviewRecorded": "14 күнде автоматты жазылғандар",
   "reviewUnrecognised": "Танылмағандар",
   "reviewUnrecognisedHint": "Бұл хабарламалар жазылмады. Егер бұл төлем болса, оны қолмен қосыңыз.",
+  "reviewMaybeRepeat": "Қайталану болуы мүмкін",
   "reviewUndo": "Жазбаны болдырмау",
   "reviewRemember": "«{shop}» үшін таңдау есте сақталады",
   "@reviewRemember": {"placeholders": {"shop": {"type": "String"}}},

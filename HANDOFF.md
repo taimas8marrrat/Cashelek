@@ -45,7 +45,8 @@ every check came from GitHub Actions.
 - `android_native/`: Kotlin code and the manifest patch, put into the generated `android/` by `apply.py` (CI does it). The listener keeps only messages about money from the chosen banks in a private queue and drops texts with codes; the reminder is one inexact daily alarm.
 - `lib/capture/`: `capture_banks.dart` has one parser per bank, written from real texts; to add a bank or a form, add a parser and a test. `CaptureService` records, removes repeats and builds the "to check" list. `CaptureController.sync` runs on start and on return to the app: operations appear when the app is opened, not at the moment of payment.
 - The amount and the direction are always recorded; only the category may wait for the user. Unknown texts are shown and never recorded by guess.
-- Captured rows have no import hash, so a statement import treats them like hand-made ones and does not double them.
+- Captured rows have no import hash, so a statement import treats them like hand-made ones and does not double them. When an import is undone, its rows that a notification had also reported stay as captured ones.
+- The same text without a balance within 2 minutes is recorded and waits in "to check" marked as a possible repeat.
 
 ## Build and test
 - CI: `.github/workflows/build-apk.yml`. Job `check` runs build_runner, `flutter analyze --no-fatal-infos` (warnings are fatal), `flutter test`. Job `apk` runs on tags `v*` or manual dispatch and uploads the APK artifact and publishes `Cashelek.apk` as a release. On pull requests it only uploads the artifact.

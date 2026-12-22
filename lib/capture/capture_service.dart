@@ -30,10 +30,14 @@ class RawNotification {
 }
 
 class CapturedOperation {
-  const CapturedOperation(this.captured, this.transaction);
+  const CapturedOperation(this.captured, this.transaction, {this.maybeRepeat = false});
 
   final CapturedRow captured;
   final TransactionRow transaction;
+
+  /// The same text came shortly before: a second payment, or the bank has
+  /// shown one notification twice. Only the user can tell.
+  final bool maybeRepeat;
 }
 
 class CaptureInbox {
@@ -44,7 +48,7 @@ class CaptureInbox {
     required this.links,
   });
 
-  /// Recorded, but the category is unknown.
+  /// Recorded, but the category is unknown or it may be a repeat.
   final List<CapturedOperation> toReview;
 
   /// Recorded in the last two weeks and needing nothing.
@@ -68,6 +72,8 @@ class CaptureService {
   final DateTime Function() _now;
 
   static const _keepUnrecognised = Duration(days: 30);
+  static const _repeatWithin = Duration(minutes: 2);
+  static const _transferWithin = Duration(minutes: 10);
 
   /// Records one notification. Returns false when it was seen before.
   Future<bool> record(CaptureBank bank, RawNotification raw, int accountId) {
@@ -192,8 +198,10 @@ class CaptureService {
       if (incoming != payment.isIncome || taken.contains(t.id)) {
         return false;
       }
-      return t.importBatchId != null ||
-          (!t.createdAt.isBefore(posted) && _sameDay(t.occurredAt, posted));
+      // Whatever was here before the payment is another payment, even when the
+      // amount is the same (a bus fare).
+      return !t.createdAt.isBefore(posted) &&
+          (t.importBatchId != null || _sameDay(t.occurredAt, posted));
     }).toList()
       ..sort((a, b) => (_sameDay(a.occurredAt, posted) ? 0 : 1)
           .compareTo(_sameDay(b.occurredAt, posted) ? 0 : 1));
@@ -243,6 +251,7 @@ class CaptureService {
         t.id: t,
     };
     final since = _now().subtract(const Duration(days: 14));
+    final alive = [for (final c in captured) if (txs.containsKey(c.transactionId)) c];
     final toReview = <CapturedOperation>[];
     final recorded = <CapturedOperation>[];
     for (final c in captured) {
@@ -250,13 +259,25 @@ class CaptureService {
       if (t == null) {
         continue;
       }
-      if (!c.reviewed && t.categoryId == null && t.transferGroupId == null) {
-        toReview.add(CapturedOperation(c, t));
+      final maybeRepeat = !c.reviewed && alive.any((o) => _repeats(c, o));
+      if (!c.reviewed && t.transferGroupId == null && (t.categoryId == null || maybeRepeat)) {
+        toReview.add(CapturedOperation(c, t, maybeRepeat: maybeRepeat));
       } else if (c.postedAt.isAfter(since)) {
         recorded.add(CapturedOperation(c, t));
       }
     }
     final waiting = {for (final o in toReview) o.transaction.id};
+    // Both banks have reported it almost at once. The names of people give such
+    // operations categories, so they do not wait, but they are still a pair.
+    final postedAt = {
+      for (final c in alive)
+        if (!c.reviewed && c.postedAt.isAfter(since)) c.transactionId!: c.postedAt,
+    };
+    bool together(LinkSuggestion l) {
+      final a = postedAt[l.outTransactionId];
+      final b = postedAt[l.inTransactionId];
+      return a != null && b != null && a.difference(b).abs() <= _transferWithin;
+    }
     return CaptureInbox(
       toReview: toReview,
       recorded: recorded,
@@ -264,16 +285,24 @@ class CaptureService {
         for (final c in captured)
           if (c.status == CaptureStatus.unrecognised) c,
       ],
-      links: waiting.isEmpty
+      links: waiting.isEmpty && postedAt.length < 2
           ? const []
           : [
               for (final l in await _importer.suggestLinks())
                 if (l.unique &&
-                    (waiting.contains(l.outTransactionId) || waiting.contains(l.inTransactionId)))
+                    (waiting.contains(l.outTransactionId) ||
+                        waiting.contains(l.inTransactionId) ||
+                        together(l)))
                   l,
             ],
     );
   }
+
+  static bool _repeats(CapturedRow c, CapturedRow earlier) =>
+      earlier.id < c.id &&
+      earlier.bankKey == c.bankKey &&
+      earlier.textHash == c.textHash &&
+      c.postedAt.difference(earlier.postedAt).abs() <= _repeatWithin;
 
   /// Sets the category (null: leave without one) and remembers it for the
   /// shop, so that the next payment there needs no question.

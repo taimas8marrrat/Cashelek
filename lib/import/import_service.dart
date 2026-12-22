@@ -624,7 +624,37 @@ class ImportService {
           await unlinkTransfer(group);
         }
       }
+      // Payments that were also reported by a bank notification stay: they
+      // are known without the statement.
+      final captured = {
+        for (final c in await (_db.select(_db.capturedNotifications)
+              ..where((c) =>
+                  c.status.equalsValue(CaptureStatus.matched) &
+                  c.transactionId.isIn([for (final r in rows) r.id])))
+            .get())
+          c.transactionId!: c,
+      };
       for (final r in rows) {
+        final notification = captured[r.id];
+        if (notification != null) {
+          await (_db.update(_db.transactions)..where((t) => t.id.equals(r.id)))
+              .write(TransactionsCompanion(
+            importBatchId: const Value(null),
+            importHash: const Value(null),
+            occurredAt: Value(notification.postedAt),
+            updatedAt: Value(now),
+          ));
+          await (_db.update(_db.capturedNotifications)
+                ..where((c) => c.id.equals(notification.id)))
+              .write(const CapturedNotificationsCompanion(
+            status: Value(CaptureStatus.recorded),
+          ));
+          await _audit('transaction', '${r.id}', 'update', {
+            'reason': 'importUndo',
+            'importBatchId': {'from': batchId, 'to': null},
+          });
+          continue;
+        }
         await (_db.update(_db.transactions)..where((t) => t.id.equals(r.id)))
             .write(TransactionsCompanion(
           deletedAt: Value(now),
@@ -638,7 +668,7 @@ class ImportService {
       await _restoreOpening(batch);
       await (_db.update(_db.importBatches)..where((b) => b.id.equals(batchId)))
           .write(ImportBatchesCompanion(undoneAt: Value(now)));
-      await _audit('import', '$batchId', 'delete', {'rows': rows.length});
+      await _audit('import', '$batchId', 'delete', {'rows': rows.length - captured.length});
     });
   }
 
