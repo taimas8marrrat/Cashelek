@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../capture/capture_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/brand/brand_mark.dart';
+import '../../data/outlook.dart';
 import '../../data/planning_service.dart';
 import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -13,6 +14,10 @@ import '../capture/review_screen.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../import/import_screen.dart';
+import '../insights/idea_card.dart';
+import '../insights/insight_state.dart';
+import '../insights/outlook_card.dart';
+import '../insights/transfers_screen.dart';
 import '../operations/operation_form_screen.dart';
 import '../recap/recap_screen.dart';
 import '../reports/reports_screen.dart';
@@ -75,10 +80,40 @@ class HomeScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
             children: [
-              const _BalanceCard(),
+              const OutlookCard(),
               const SizedBox(height: 8),
-              const _ReviewCard(),
-              _AccountStrip(accounts: list),
+              const _ActionSlot(),
+              const _Upcoming(),
+              const _GoalCard(),
+              const _TransfersRow(),
+              const SizedBox(height: 8),
+              // The figures stay close, but they no longer come first.
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  shape: const Border(),
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: Text(l10n.homeDetails),
+                  childrenPadding: const EdgeInsets.all(12),
+                  children: [
+                    const _BalanceCard(),
+                    const SizedBox(height: 8),
+                    _AccountStrip(accounts: list),
+                    const SizedBox(height: 8),
+                    const _MonthCard(),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.auto_awesome_outlined),
+                        label: Text(l10n.recapOpen),
+                        onPressed: () => Navigator.of(context, rootNavigator: true)
+                            .push(MaterialPageRoute<void>(builder: (_) => const RecapScreen())),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.upload_file_outlined),
@@ -86,20 +121,69 @@ class HomeScreen extends ConsumerWidget {
                 onPressed: () => Navigator.of(context, rootNavigator: true)
                     .push(MaterialPageRoute<void>(builder: (_) => const ImportScreen())),
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.auto_awesome_outlined),
-                label: Text(l10n.recapOpen),
-                onPressed: () => Navigator.of(context, rootNavigator: true)
-                    .push(MaterialPageRoute<void>(builder: (_) => const RecapScreen())),
-              ),
-              const SizedBox(height: 8),
-              const _MonthCard(),
-              const _Upcoming(),
-              const _GoalCard(),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// One thing to do at a time: an overdue payment is already in the list
+/// below, so first come operations to check, then a question, then an idea.
+class _ActionSlot extends ConsumerWidget {
+  const _ActionSlot();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if ((ref.watch(captureInboxProvider).valueOrNull?.toReview.length ?? 0) > 0) {
+      return const _ReviewCard();
+    }
+    final insights = ref.watch(insightsProvider).valueOrNull;
+    // The main card is asking something already.
+    if (insights == null || insights.outlook.state == OutlookState.unknown) {
+      return const SizedBox.shrink();
+    }
+    final question = insights.question;
+    if (question != null) {
+      return TransferQuestionCard(question);
+    }
+    final idea = insights.idea;
+    return idea == null ? const SizedBox.shrink() : IdeaCard(idea);
+  }
+}
+
+class _TransfersRow extends ConsumerWidget {
+  const _TransfersRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final now = DateTime.now();
+    final stats =
+        ref.watch(transferStatsProvider(DateTime(now.year, now.month))).valueOrNull?.stats;
+    if (stats == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: const IconBadge(icon: Icons.send_outlined),
+          title: Text(l10n.trTitle),
+          subtitle: Text(
+            stats.count == 0
+                ? l10n.trEmpty
+                : l10n.trSummary(l10n.trCount(stats.count), formatWhole(context, stats.totalMinor)),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            ref.read(selectedMonthProvider.notifier).state = DateTime(now.year, now.month);
+            Navigator.of(context, rootNavigator: true)
+                .push(MaterialPageRoute<void>(builder: (_) => const TransfersScreen()));
+          },
+        ),
       ),
     );
   }
@@ -242,7 +326,14 @@ class _MonthCard extends ConsumerWidget {
           children: [
             Expanded(child: Text(label, style: style)),
             const SizedBox(width: 8),
-            Text(value, style: style?.copyWith(color: color, fontWeight: FontWeight.w600)),
+            Flexible(
+              flex: 2,
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: style?.copyWith(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
       );
@@ -332,12 +423,12 @@ class _Upcoming extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-          child: Text(l10n.homeUpcoming, style: Theme.of(context).textTheme.titleSmall),
+          child: Text(l10n.homeNextBill, style: Theme.of(context).textTheme.titleSmall),
         ),
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
-            children: [for (final d in deadlines.take(3)) DeadlineTile(deadline: d)],
+            children: [for (final d in deadlines.take(1)) DeadlineTile(deadline: d)],
           ),
         ),
       ],

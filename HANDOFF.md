@@ -12,7 +12,7 @@ phone yet: no Flutter SDK was available where the code was written, so
 every check came from GitHub Actions.
 
 ### Done
-- Database (Drift, schema v3), audit log written in the same transaction as each change, soft delete.
+- Database (Drift, schema v6), audit log written in the same transaction as each change, soft delete.
 - Accounts (several banks, currencies, owner label), operations, transfers (two linked rows), categories (16 built in + own).
 - Statement import for Kaspi, Halyk, Freedom: parsers, reconciliation with the totals printed in the statement, duplicate protection, category rules (built in + personal, learned from the user's choices), batch undo, linking pairs of operations into transfers between own accounts.
 - PDF reading: `lib/import/pdf_text_extractor.dart` (pdfrx) rebuilds layout-like text lines; the rebuild rule was checked locally against real statements, which are not in the repo.
@@ -40,6 +40,15 @@ every check came from GitHub Actions.
 - Business rule violations are `LedgerException(code)`; `errorMessage()` maps codes to localized text.
 - UI reads through Riverpod providers in `lib/data/queries.dart`; after any write call `ref.bump()` to reload.
 - Screens: `lib/features/*`. Detail screens are pushed on the root navigator so the bottom bar hides.
+
+## The conclusion on the home screen
+- `lib/data/outlook.dart` is pure: `computeOutlook` gives one state and its numbers, `pickIdea` gives one idea. All thresholds are starting values, not validated on users.
+- Free = counted accounts - planned payments - goal money lying on them - what goals still need. Income that has not come is never counted. The period ends the day before the next income date the user has set, otherwise in 30 days; never at the end of the month.
+- When something decisive is unknown the state is `unknown` and the card asks for that one thing. Without an income date there are no "spend less" warnings.
+- The wording never says "you can spend up to X" (it works as a target) and never judges help to people, health, food or study.
+- `lib/data/transfer_people.dart`: a recipient is recognised from the note at read time (`personKey`), only the key and the meaning are stored. Operations marked "own" are left out of spending in Home, Reports, Budgets and Recap by `TransferPeople.isOwn`; use it in any new total. A loan is written on operations, never as a habit.
+- A paid deadline is linked to its expense (`Transactions.deadlineId`), so that a bill is not counted twice.
+- Known limits: a deposit to a goal kept outside the app lowers the plan at once, and the free sum looks higher until the outgoing payment is recorded. Halyk and Freedom statements do not name the recipient. Kazakh texts need a native check.
 
 ## Payments from bank notifications (Android only)
 - `android_native/`: Kotlin code and the manifest patch, put into the generated `android/` by `apply.py` (CI does it). The listener keeps only messages about money from the chosen banks in a private queue and drops texts with codes; the reminder is one inexact daily alarm.

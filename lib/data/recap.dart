@@ -1,5 +1,6 @@
 import 'db/app_database.dart';
 import 'currency.dart';
+import 'transfer_people.dart';
 
 /// Totals of a period for the picture that can be shared. Only sums and
 /// shares: no account names, people, merchants or card numbers.
@@ -55,6 +56,7 @@ Recap buildRecap({
   required DateTime to,
   required DateTime previousFrom,
   Set<String?>? banks,
+  TransferPeople people = const TransferPeople(),
 }) {
   final account = {for (final a in accounts) a.id: a};
   final missing = <String>{};
@@ -64,6 +66,7 @@ Recap buildRecap({
     if (a == null ||
         t.deletedAt != null ||
         t.isAdjustment ||
+        people.isOwn(t) ||
         (t.type != TxType.income && t.type != TxType.expense) ||
         (banks != null && !banks.contains(a.bankKey))) {
       continue;

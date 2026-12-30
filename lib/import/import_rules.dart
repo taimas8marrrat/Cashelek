@@ -68,7 +68,7 @@ class SeedRule {
 bool _any(String key, List<String> parts) => parts.any(key.contains);
 
 final _personName = RegExp(
-  r'^[A-ZА-ЯӘҒҚҢӨҰҮІҺ][a-zа-яәғқңөұүіһ]+(?: [A-ZА-ЯӘҒҚҢӨҰҮІҺ][a-zа-яәғқңөұүіһ]+)?(?: [A-ZА-ЯӘҒҚҢӨҰҮІҺ]\.?)?$',
+  r'^[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+(?:-[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+)?(?: [A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+(?:-[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+)?)?(?: [A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ]\.?)?$',
 );
 
 /// Kaspi shows people as "Name L." or "Name Surname".
