@@ -196,12 +196,15 @@ class _BalanceCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final balance = ref.watch(totalBalanceProvider).valueOrNull;
+    final notes = [
+      if (balance != null && balance.missingRates.isNotEmpty)
+        l10n.labelMissingRates(balance.missingRates.join(', ')),
+      if (balance != null && balance.hasOthers) l10n.homeWithoutOthers,
+    ];
     return HeroCard(
       label: l10n.homeTotalBalance,
       value: formatMoney(context, balance?.totalMinor ?? 0),
-      note: balance != null && balance.missingRates.isNotEmpty
-          ? l10n.labelMissingRates(balance.missingRates.join(', '))
-          : null,
+      note: notes.isEmpty ? null : notes.join('\n'),
     );
   }
 }

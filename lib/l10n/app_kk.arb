@@ -466,5 +466,13 @@
   "@payLink": {"placeholders": {"amount": {"type": "String"}, "date": {"type": "String"}}},
   "payRecord": "«{name}» шотынан шығыс жазу",
   "@payRecord": {"placeholders": {"name": {"type": "String"}}},
-  "payElsewhere": "Бұл шоттардан төленбеген"
+  "payElsewhere": "Бұл шоттардан төленбеген",
+  "opOwnMoney": "Өз ақшам",
+  "opOwnMoneyHint": "Шығын немесе кіріс деп есептемеу",
+  "homeWithoutOthers": "Басқа адамдардың шоттарынсыз",
+  "importAfterCorrection": "{date} күні қалдықты түзеттіңіз. Осы күнге дейінгі (қоса алғанда) операциялар оны өзгертпейді: олар қалдықта ескерілген.",
+  "@importAfterCorrection": {"placeholders": {"date": {"type": "String"}}},
+  "importAllOwn": "Карталар арасындағы аударымдар: {count}. Бәрі менің шоттарымның арасында",
+  "@importAllOwn": {"placeholders": {"count": {"type": "int"}}},
+  "importAllOwnHint": "Банк екінші картаның кімдікі екенін жазбайды. Аударым басқа адамға болса, белгілемеңіз."
 }

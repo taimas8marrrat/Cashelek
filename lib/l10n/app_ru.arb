@@ -491,5 +491,13 @@
   "@payLink": {"placeholders": {"amount": {"type": "String"}, "date": {"type": "String"}}},
   "payRecord": "Записать расход со счёта «{name}»",
   "@payRecord": {"placeholders": {"name": {"type": "String"}}},
-  "payElsewhere": "Оплачено не с этих счетов"
+  "payElsewhere": "Оплачено не с этих счетов",
+  "opOwnMoney": "Свои деньги",
+  "opOwnMoneyHint": "Не считать тратой или доходом",
+  "homeWithoutOthers": "Без счетов других людей",
+  "importAfterCorrection": "{date} вы исправляли остаток. Операции до этого дня включительно его не изменят: они уже в нём учтены.",
+  "@importAfterCorrection": {"placeholders": {"date": {"type": "String"}}},
+  "importAllOwn": "Переводы между картами: {count}. Все они между моими счетами",
+  "@importAllOwn": {"placeholders": {"count": {"type": "int"}}},
+  "importAllOwnHint": "Банк не пишет, чья вторая карта. Если перевод был другому человеку, не отмечайте его."
 }

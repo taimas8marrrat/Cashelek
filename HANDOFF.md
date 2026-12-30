@@ -41,6 +41,12 @@ every check came from GitHub Actions.
 - UI reads through Riverpod providers in `lib/data/queries.dart`; after any write call `ref.bump()` to reload.
 - Screens: `lib/features/*`. Detail screens are pushed on the root navigator so the bottom bar hides.
 
+## Balances and statements
+- A correction (`isAdjustment`) means "the bank showed this balance now". When an import or its undo adds or removes operations dated up to the last correction, `ImportService._keepBalance` adds one more correcting row, so the confirmed balance does not move. Rows have only a date: a purchase made on the day of the correction but after it is treated as already included.
+- Cash withdrawals are saved with `meaning = own` (balance changes, spending does not). For cash deposits and moves between cards without a name the import preview asks; the default is "counts". The same switch is in the operation form.
+- "Total balance" = own + shared accounts; accounts of other people are left out. Month totals still include operations of every account.
+- Learned rules match whole words (`ruleFits`); a rule for a person ("Имя Ф.") fits only that person.
+
 ## The conclusion on the home screen
 - `lib/data/outlook.dart` is pure: `computeOutlook` gives one state and its numbers, `pickIdea` gives one idea. All thresholds are starting values, not validated on users.
 - Free = counted accounts - planned payments - goal money lying on them - what goals still need. Income that has not come is never counted. The period ends the day before the next income date the user has set, otherwise in 30 days; never at the end of the month.

@@ -260,7 +260,7 @@ class CaptureService {
         continue;
       }
       final maybeRepeat = !c.reviewed && alive.any((o) => _repeats(c, o));
-      if (!c.reviewed && t.transferGroupId == null && (t.categoryId == null || maybeRepeat)) {
+      if (!c.reviewed && t.transferGroupId == null && ((t.categoryId == null && t.meaning == null) || maybeRepeat)) {
         toReview.add(CapturedOperation(c, t, maybeRepeat: maybeRepeat));
       } else if (c.postedAt.isAfter(since)) {
         recorded.add(CapturedOperation(c, t));

@@ -34,6 +34,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   bool _canSetOpening = false;
   String? _accountWarning;
   DateTime? _openingAnchor;
+  DateTime? _correctedAt;
 
   @override
   void initState() {
@@ -82,8 +83,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           ?.account;
       final canSetOpening = await service.canSetOpening(accountId, statement);
       final anchor = await service.openingAnchor(accountId);
+      final correction = await service.lastCorrection(accountId);
       setState(() {
         _openingAnchor = anchor;
+        _correctedAt = correction?.occurredAt;
         _preview = preview;
         _canSetOpening = canSetOpening;
         _setOpening = canSetOpening;
@@ -313,6 +316,11 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final theme = Theme.of(context);
     final s = preview.statement;
     final currency = preview.rows.isEmpty ? 'KZT' : preview.rows.first.row.currency;
+    // The bank does not say whose the other card is.
+    final betweenCards = [
+      for (final r in preview.rows)
+        if (r.status == ImportRowStatus.fresh && r.include && r.hint == TransferHint.ownAccount) r,
+    ];
     return [
       const SizedBox(height: 16),
       Text(l10n.importFound(preview.rows.length), style: theme.textTheme.titleMedium),
@@ -325,6 +333,24 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           preview.rows.any((r) =>
               r.status == ImportRowStatus.fresh && r.row.date.isBefore(_openingAnchor!)))
         Text(l10n.importOpeningAdjust),
+      if (_correctedAt != null &&
+          preview.rows.any((r) =>
+              r.status == ImportRowStatus.fresh && !r.row.date.isAfter(_correctedAt!)))
+        Text(l10n.importAfterCorrection(formatDay(context, _correctedAt!))),
+      if (betweenCards.length > 1)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(l10n.importAllOwn(betweenCards.length)),
+          subtitle: Text(l10n.importAllOwnHint),
+          value: betweenCards.every((r) => r.ownMoney),
+          onChanged: (v) => setState(() {
+            _preview = preview.withRows([
+              for (final r in preview.rows)
+                betweenCards.contains(r) ? r.copyWith(ownMoney: v ?? false) : r,
+            ]);
+          }),
+        ),
       if (_canSetOpening)
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
@@ -476,7 +502,17 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                   ),
                 ],
               ),
-              if (isFresh && r.include) ...[
+              if (isFresh && r.include && r.hint != TransferHint.none)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(l10n.opOwnMoney),
+                  subtitle: Text(l10n.opOwnMoneyHint),
+                  value: r.ownMoney,
+                  onChanged: (v) => _update(r.copyWith(ownMoney: v ?? false)),
+                ),
+              if (isFresh && r.include && !r.ownMoney) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int?>(
                   isExpanded: true,

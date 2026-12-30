@@ -38,7 +38,12 @@ class ImportDraftRow {
     this.learnRule = false,
     this.matchesManual = false,
     this.ruleCategoryId,
+    this.ownMoney = false,
   });
+
+  /// The owner's money that only changes its place: saved without counting
+  /// as income or an expense.
+  final bool ownMoney;
 
   /// Looks like an operation the user has already entered by hand.
   final bool matchesManual;
@@ -65,13 +70,14 @@ class ImportDraftRow {
   final bool learnRule;
 
   bool get needsCategory =>
-      include && categoryId == null && status == ImportRowStatus.fresh;
+      include && !ownMoney && categoryId == null && status == ImportRowStatus.fresh;
 
   ImportDraftRow copyWith({
     bool? include,
     int? categoryId,
     bool clearCategory = false,
     bool? learnRule,
+    bool? ownMoney,
   }) =>
       ImportDraftRow(
         index: index,
@@ -88,6 +94,7 @@ class ImportDraftRow {
         learnRule: learnRule ?? this.learnRule,
         matchesManual: matchesManual,
         ruleCategoryId: ruleCategoryId,
+        ownMoney: ownMoney ?? this.ownMoney,
       );
 }
 
@@ -231,6 +238,7 @@ class ImportService {
       var ruleId = 'none';
       var kind = row.isIncome ? RowKind.income : RowKind.expense;
       var hint = TransferHint.none;
+      var ownMoney = false;
 
       final mine = _bestUserRule(rules, direction, input.key);
       if (mine != null) {
@@ -239,6 +247,8 @@ class ImportService {
         ruleId = 'user:${mine.id}';
       } else {
         final seed = classifyWithSeedRules(input);
+        // Anything less sure than taking cash out is asked in the preview.
+        ownMoney = seed.hint != TransferHint.none && seed.confidence == Confidence.high;
         kind = seed.kind;
         hint = seed.hint;
         ruleId = seed.ruleId;
@@ -274,6 +284,7 @@ class ImportService {
         ruleId: ruleId,
         matchesManual: matchesManual,
         ruleCategoryId: categoryId,
+        ownMoney: ownMoney,
       ));
     }
 
@@ -353,7 +364,7 @@ class ImportService {
   ) {
     UserRuleRow? best;
     for (final r in rules) {
-      if (r.direction == direction && key.contains(r.matchKey)) {
+      if (r.direction == direction && ruleFits(r.matchKey, key)) {
         if (best == null || r.matchKey.length > best.matchKey.length) {
           best = r;
         }
@@ -419,6 +430,9 @@ class ImportService {
         throw const LedgerException('nothingToImport');
       }
 
+      final correction = await lastCorrection(preview.accountId);
+      final corrected = correction == null ? 0 : await _balanceAt(correction);
+
       Map<String, Object?>? openingSet;
       final anchor = await openingAnchor(preview.accountId);
       if (setOpening && await canSetOpening(preview.accountId, preview.statement)) {
@@ -473,7 +487,7 @@ class ImportService {
         final isIncome = row.isIncome;
         final type = isIncome ? TxType.income : TxType.expense;
         final direction = isIncome ? CategoryKind.income : CategoryKind.expense;
-        final categoryId = d.categoryId;
+        final categoryId = d.ownMoney ? null : d.categoryId;
         if (categoryId != null) {
           final kind = kinds[categoryId] ??= await _categoryKind(categoryId);
           if (kind != direction) {
@@ -490,6 +504,7 @@ class ImportService {
                 categoryId: Value(categoryId),
                 note: Value(maskPersonalData(row.description)),
                 importHash: Value(d.hash),
+                meaning: Value(d.ownMoney ? TransferMeaning.own : null),
                 importBatchId: Value(batchId),
                 createdAt: now,
                 updatedAt: now,
@@ -503,6 +518,7 @@ class ImportService {
           'categoryId': categoryId,
           'note': maskPersonalData(row.description),
           'importBatchId': batchId,
+          if (d.ownMoney) 'meaning': 'own',
         });
 
         if (d.learnRule && categoryId != null) {
@@ -510,6 +526,10 @@ class ImportService {
             learned++;
           }
         }
+      }
+
+      if (correction != null) {
+        await _keepBalance(correction, corrected, batchId: batchId);
       }
 
       await _audit('import', '$batchId', 'create', {
@@ -607,6 +627,15 @@ class ImportService {
             ..where((t) =>
                 t.importBatchId.equals(batchId) & t.deletedAt.isNull()))
           .get();
+      // A correction made after this import, or one it was fitted to, still
+      // tells the real balance.
+      final latest = await lastCorrection(batch.accountId, exceptBatch: batchId);
+      final correction = latest != null &&
+              rows.isNotEmpty &&
+              (rows.any((r) => r.isAdjustment) || rows.every((r) => r.id < latest.id))
+          ? latest
+          : null;
+      final corrected = correction == null ? 0 : await _balanceAt(correction);
       final groups = <String>{};
       for (final r in rows) {
         final group = r.transferGroupId;
@@ -666,9 +695,76 @@ class ImportService {
         });
       }
       await _restoreOpening(batch);
+      if (correction != null) {
+        await _keepBalance(correction, corrected);
+      }
       await (_db.update(_db.importBatches)..where((b) => b.id.equals(batchId)))
           .write(ImportBatchesCompanion(undoneAt: Value(now)));
       await _audit('import', '$batchId', 'delete', {'rows': rows.length - captured.length});
+    });
+  }
+
+  /// The last time the owner made the balance equal to the bank's.
+  Future<TransactionRow?> lastCorrection(int accountId, {int? exceptBatch}) =>
+      (_db.select(_db.transactions)
+            ..where((t) =>
+                t.accountId.equals(accountId) &
+                t.isAdjustment.equals(true) &
+                t.deletedAt.isNull() &
+                (exceptBatch == null
+                    ? const Constant(true)
+                    : t.importBatchId.isNull() | t.importBatchId.equals(exceptBatch).not()))
+            ..orderBy([(t) => OrderingTerm.desc(t.id)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  /// Balance of the account right after [correction].
+  Future<int> _balanceAt(TransactionRow correction) async {
+    final account = await (_db.select(_db.accounts)
+          ..where((a) => a.id.equals(correction.accountId)))
+        .getSingle();
+    final rows = await (_db.select(_db.transactions)
+          ..where((t) =>
+              t.accountId.equals(correction.accountId) &
+              t.deletedAt.isNull() &
+              t.occurredAt.isSmallerOrEqualValue(correction.occurredAt)))
+        .get();
+    return rows.fold<int>(
+      account.openingMinor,
+      (sum, t) => t.type == TxType.income || t.type == TxType.transferIn
+          ? sum + t.amountMinor
+          : sum - t.amountMinor,
+    );
+  }
+
+  /// Operations dated before a correction were already part of the balance the
+  /// owner confirmed, so adding or removing them must not move it. The
+  /// difference is a separate correcting row; undoing the batch removes it.
+  Future<void> _keepBalance(TransactionRow correction, int expected, {int? batchId}) async {
+    final diff = expected - await _balanceAt(correction);
+    if (diff == 0) {
+      return;
+    }
+    final now = _now();
+    final type = diff > 0 ? TxType.income : TxType.expense;
+    final id = await _db.into(_db.transactions).insert(TransactionsCompanion.insert(
+          accountId: correction.accountId,
+          type: type,
+          amountMinor: diff.abs(),
+          occurredAt: correction.occurredAt,
+          note: Value(correction.note),
+          isAdjustment: const Value(true),
+          importBatchId: Value(batchId),
+          createdAt: now,
+          updatedAt: now,
+        ));
+    await _audit('transaction', '$id', 'create', {
+      'accountId': correction.accountId,
+      'type': type.name,
+      'amountMinor': diff.abs(),
+      'reason': 'keepCorrectedBalance',
+      'correctionId': correction.id,
+      if (batchId != null) 'importBatchId': batchId,
     });
   }
 

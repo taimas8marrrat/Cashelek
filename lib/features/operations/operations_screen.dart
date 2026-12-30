@@ -175,6 +175,8 @@ class _DayGroup extends StatelessWidget {
     final isIn = t.type == TxType.income || t.type == TxType.transferIn;
     final category = t.categoryId == null ? null : categoryOf[t.categoryId];
 
+    final isOwn = !isTransfer && t.meaning == TransferMeaning.own;
+
     // The other leg of a transfer, when both are in the list.
     final pair = isTransfer
         ? all
@@ -192,7 +194,7 @@ class _DayGroup extends StatelessWidget {
         '${account?.name ?? ''} → ${pairAccount.name}'
       else if (account != null)
         account.name,
-      if (!isTransfer && t.note.isNotEmpty) categoryTitle(l10n, category),
+      if (isOwn) l10n.opOwnMoney else if (!isTransfer && t.note.isNotEmpty) categoryTitle(l10n, category),
       if (isTransfer && t.note.isNotEmpty) t.note,
       if (t.importBatchId != null) l10n.opImportedFrom,
     ].join(' · ');
@@ -202,12 +204,12 @@ class _DayGroup extends StatelessWidget {
     final color = isTransfer
         ? theme.colorScheme.onSurfaceVariant
         : (isIn ? colors.income : theme.colorScheme.onSurface);
-    final noCategory = !isTransfer && category == null;
+    final noCategory = !isTransfer && !isOwn && category == null;
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
       leading: IconBadge(
-        icon: isTransfer ? Icons.swap_horiz : categoryIcon(category),
+        icon: isTransfer || isOwn ? Icons.swap_horiz : categoryIcon(category),
         color: noCategory ? colors.warning : null,
         background: noCategory ? colors.warningContainer : null,
       ),

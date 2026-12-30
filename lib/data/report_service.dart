@@ -119,14 +119,20 @@ class ReportService {
     );
   }
 
-  /// Total balance of all accounts in the base currency.
-  Future<({int totalMinor, Set<String> missingRates})> totalBalance() async {
+  /// Total balance in the base currency: own and shared accounts. Money of
+  /// other people is left out; [hasOthers] tells that there is some.
+  Future<({int totalMinor, Set<String> missingRates, bool hasOthers})> totalBalance() async {
     final conv = await _planning.converter();
     final accounts = await _ledger.listAccounts();
     var total = 0;
+    var hasOthers = false;
     final missing = <String>{};
     for (final a in accounts) {
       if (a.isArchived) {
+        continue;
+      }
+      if (a.ownerKind == OwnerKind.person) {
+        hasOthers = true;
         continue;
       }
       final balance = await _ledger.accountBalance(a.id);
@@ -137,7 +143,7 @@ class ReportService {
         total += value;
       }
     }
-    return (totalMinor: total, missingRates: missing);
+    return (totalMinor: total, missingRates: missing, hasOthers: hasOthers);
   }
 
   // ---------------------------------------------------------- reconciliation

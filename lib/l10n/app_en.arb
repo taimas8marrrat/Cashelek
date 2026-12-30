@@ -466,5 +466,13 @@
   "@payLink": {"placeholders": {"amount": {"type": "String"}, "date": {"type": "String"}}},
   "payRecord": "Record an expense from “{name}”",
   "@payRecord": {"placeholders": {"name": {"type": "String"}}},
-  "payElsewhere": "Paid from somewhere else"
+  "payElsewhere": "Paid from somewhere else",
+  "opOwnMoney": "My own money",
+  "opOwnMoneyHint": "Do not count as spending or income",
+  "homeWithoutOthers": "Without other people's accounts",
+  "importAfterCorrection": "You corrected the balance on {date}. Operations up to and including that day will not change it: they are already part of it.",
+  "@importAfterCorrection": {"placeholders": {"date": {"type": "String"}}},
+  "importAllOwn": "Transfers between cards: {count}. All of them are between my accounts",
+  "@importAllOwn": {"placeholders": {"count": {"type": "int"}}},
+  "importAllOwnHint": "The bank does not say whose the other card is. Leave a transfer to another person unchecked."
 }
