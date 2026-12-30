@@ -175,7 +175,7 @@ class _TransfersRow extends ConsumerWidget {
           subtitle: Text(
             stats.count == 0
                 ? l10n.trEmpty
-                : l10n.trSummary(l10n.trCount(stats.count), formatWhole(context, stats.totalMinor)),
+                : l10n.trMonth(formatWhole(context, stats.totalMinor)),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
@@ -426,7 +426,7 @@ class _Upcoming extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-          child: Text(l10n.homeNextBill, style: Theme.of(context).textTheme.titleSmall),
+          child: Text(l10n.homeNextBill, style: Theme.of(context).textTheme.titleMedium),
         ),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -466,7 +466,6 @@ class _GoalCard extends ConsumerWidget {
                   const IconBadge(icon: Icons.savings_outlined),
                   const SizedBox(width: 12),
                   Expanded(child: Text(open.goal.name, style: theme.textTheme.titleSmall)),
-                  Text('${(open.ratio * 100).floor()}%', style: theme.textTheme.titleSmall),
                 ],
               ),
               const SizedBox(height: 12),
@@ -474,10 +473,11 @@ class _GoalCard extends ConsumerWidget {
               const SizedBox(height: 6),
               Text(
                 l10n.goalSaved(
-                  formatMoney(context, open.savedMinor, currency),
-                  formatMoney(context, open.goal.targetMinor, currency),
+                  formatPlain(context, open.savedMinor, currency),
+                  formatShort(context, open.goal.targetMinor, currency),
                 ),
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),

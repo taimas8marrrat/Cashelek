@@ -30,7 +30,7 @@ String? planText(AppLocalizations l10n, Outlook o) {
 ({String title, String? hint}) outlookText(BuildContext context, Outlook o) {
   final l10n = AppLocalizations.of(context);
   final plan = planText(l10n, o);
-  final until = formatDay(context, o.lastDay);
+  final until = formatNearDay(context, o.lastDay);
   final counted = plan == null ? l10n.outUntilPlain(until) : l10n.outUntil(until);
   final short = formatWhole(context, roundedUp(o.shortMinor).minor);
   final noFuture = l10n.outNoFuture(formatDay(context, o.billsTo));
@@ -115,11 +115,13 @@ class OutlookCard extends ConsumerWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(
-              text.title,
-              style: theme.textTheme.titleLarge
-                  ?.copyWith(color: colors.onHero, fontWeight: FontWeight.w700, height: 1.3),
-            ),
+            child: o.state == OutlookState.free
+                ? _FreeTitle(o)
+                : Text(
+                    text.title,
+                    style: theme.textTheme.titleLarge
+                        ?.copyWith(color: colors.onHero, fontWeight: FontWeight.w700, height: 1.3),
+                  ),
           ),
           if (text.hint != null) ...[
             const SizedBox(height: 6),
@@ -226,6 +228,37 @@ class OutlookCard extends ConsumerWidget {
   }
 }
 
+/// The sum first and large, then what it is for.
+class _FreeTitle extends StatelessWidget {
+  const _FreeTitle(this.o);
+
+  final Outlook o;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final color = context.appColors.onHero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Stays on one line in every language and text size.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            l10n.outAbout(formatWhole(context, roundedDown(o.freeMinor).minor)),
+            style: text.headlineLarge
+                ?.copyWith(color: color, fontWeight: FontWeight.w700, height: 1.2),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(l10n.outFreeRest, style: text.titleMedium?.copyWith(color: color)),
+      ],
+    );
+  }
+}
+
 /// Payments, goals and what is free, as parts of one line. Every part has
 /// its name and amount in words, so the color is only a help.
 class _Parts extends StatelessWidget {
@@ -240,7 +273,12 @@ class _Parts extends StatelessWidget {
     final parts = [
       (name: l10n.partBills, value: o.billsMinor, color: const Color(0xFF7FB3AC)),
       (name: l10n.partGoals, value: o.goalPartMinor, color: const Color(0xFFF2B84B)),
-      (name: l10n.partFree, value: o.freeMinor, color: colors.onHero),
+      // Named in the title already when the title is about free money.
+      (
+        name: o.state == OutlookState.free ? null : l10n.partFree,
+        value: o.freeMinor,
+        color: colors.onHero,
+      ),
     ].where((p) => p.value > 0).toList();
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onHero);
     return Column(
@@ -274,7 +312,7 @@ class _Parts extends StatelessWidget {
           spacing: 16,
           runSpacing: 6,
           children: [
-            for (final p in parts)
+            for (final p in parts.where((p) => p.name != null))
               Text.rich(
                 TextSpan(children: [
                   WidgetSpan(
@@ -286,7 +324,7 @@ class _Parts extends StatelessWidget {
                       decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
                     ),
                   ),
-                  TextSpan(text: '${p.name}: ${formatWhole(context, p.value)}'),
+                  TextSpan(text: '${p.name} ${formatWhole(context, p.value)}'),
                 ]),
                 style: style,
               ),

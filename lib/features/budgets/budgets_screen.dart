@@ -464,23 +464,34 @@ class DeadlineTile extends ConsumerWidget {
         .inDays;
     final label = days < 0
         ? l10n.dlOverdue
-        : (days == 0 ? l10n.dlDueToday : l10n.daysLeft(days));
+        : (days == 0 ? l10n.dlDueToday : (days == 1 ? l10n.dlTomorrow : null));
+    final date = formatNearDay(context, deadline.dueDate);
+    final when = label == null ? date : '$label, $date';
+    final amount = deadline.amountMinor == null
+        ? null
+        : formatShort(context, deadline.amountMinor!, deadline.currency);
+    final large = hasLargeText(context);
     return ListTile(
       leading: Icon(
         days < 0 ? Icons.warning_amber_rounded : Icons.event_outlined,
         color: days < 0 ? theme.colorScheme.error : null,
       ),
       title: Text(deadline.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${formatDay(context, deadline.dueDate)} · $label'),
+      subtitle: large && amount != null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(when), Text(amount, style: theme.textTheme.titleSmall)],
+            )
+          : Text(when),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (deadline.amountMinor != null)
+          if (!large && amount != null)
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.3),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(formatMoney(context, deadline.amountMinor!, deadline.currency)),
+                child: Text(amount),
               ),
             ),
           IconButton(

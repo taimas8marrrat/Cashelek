@@ -448,7 +448,10 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                             child: ListTile(
                               leading: const IconBadge(icon: Icons.event_outlined),
                               title: Text(l10n.opDate),
-                              subtitle: Text(formatDay(context, _date)),
+                              subtitle: Text([
+                                formatDay(context, _date),
+                                if (widget.transaction?.importBatchId != null) l10n.opImportedFrom,
+                              ].join(' · ')),
                               onTap: () async {
                                 final picked = await pickDate(context, _date);
                                 if (picked != null) {

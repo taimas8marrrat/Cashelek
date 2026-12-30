@@ -44,7 +44,7 @@ class AppColors extends ThemeExtension<AppColors> {
     warningContainer: Color(0xFFFBF1DD),
     hero: Color(0xFF0F5C56),
     onHero: Color(0xFFFFFFFF),
-    onHeroMuted: Color(0xFFD5EDE8),
+    onHeroMuted: Color(0xFFE6F5F2),
     track: Color(0xFFDCEDE9),
   );
 
@@ -57,7 +57,7 @@ class AppColors extends ThemeExtension<AppColors> {
     warningContainer: Color(0xFF352A14),
     hero: Color(0xFF17615A),
     onHero: Color(0xFFFFFFFF),
-    onHeroMuted: Color(0xFFD5EDE8),
+    onHeroMuted: Color(0xFFE6F5F2),
     track: Color(0xFF263B38),
   );
 
@@ -116,7 +116,7 @@ class AppTheme {
     onErrorContainer: Color(0xFF6E2419),
     surface: Color(0xFFF1F6F5),
     onSurface: Color(0xFF16302D),
-    onSurfaceVariant: Color(0xFF4A615E),
+    onSurfaceVariant: Color(0xFF3F5552),
     surfaceContainerLowest: Color(0xFFFFFFFF),
     surfaceContainerLow: Color(0xFFFFFFFF),
     surfaceContainer: Color(0xFFE5F0ED),
@@ -167,7 +167,7 @@ class AppTheme {
       colorScheme: scheme,
       fontFamily: fontFamily,
     );
-    final text = _tabular(base.textTheme);
+    final text = _tabular(_readable(base.textTheme));
     final card = scheme.surfaceContainerLow;
     final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(radiusField),
@@ -209,6 +209,11 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusCard),
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        titleTextStyle: text.titleSmall?.copyWith(color: scheme.onSurface),
+        subtitleTextStyle: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        leadingAndTrailingTextStyle: text.titleSmall?.copyWith(color: scheme.onSurface),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
       inputDecorationTheme: InputDecorationTheme(
@@ -252,11 +257,33 @@ class AppTheme {
         backgroundColor: scheme.surfaceContainer,
         indicatorColor: scheme.primaryContainer,
         height: 80,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return text.labelMedium?.copyWith(
+            letterSpacing: 0,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+          );
+        }),
       ),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: card),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+
+  /// Material's defaults set small text thin and spaced out, which makes
+  /// captions fall apart: here they are medium weight, 14 and not spaced.
+  static TextTheme _readable(TextTheme t) {
+    TextStyle? s(TextStyle? base, double size, FontWeight weight, double height) => base
+        ?.copyWith(fontSize: size, fontWeight: weight, height: height, letterSpacing: 0);
+    return t.copyWith(
+      titleMedium: s(t.titleMedium, 18, FontWeight.w600, 1.3),
+      titleSmall: s(t.titleSmall, 16, FontWeight.w600, 1.3),
+      bodyLarge: s(t.bodyLarge, 16, FontWeight.w500, 1.4),
+      bodyMedium: s(t.bodyMedium, 14, FontWeight.w500, 1.4),
+      bodySmall: s(t.bodySmall, 14, FontWeight.w500, 1.35),
     );
   }
 

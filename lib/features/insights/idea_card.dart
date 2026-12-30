@@ -50,7 +50,7 @@ class PromptCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(text, style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 children: [
@@ -78,8 +78,8 @@ class TransferQuestionCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return PromptCard(
       icon: Icons.send_outlined,
-      title: l10n.trTitle,
-      text: l10n.trAskHome(formatWhole(context, person.totalMinor), l10n.trCount(person.count)),
+      title: l10n.trAskTitle(formatWhole(context, person.totalMinor)),
+      text: l10n.trAskHome,
       actions: [
         (label: l10n.trAnswer, run: () => askMeaning(context, ref, person)),
         (
