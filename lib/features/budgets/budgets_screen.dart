@@ -10,6 +10,7 @@ import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import 'plan_dialogs.dart';
 
 class BudgetsScreen extends StatelessWidget {
   const BudgetsScreen({super.key});
@@ -258,7 +259,7 @@ class _GoalsTab extends ConsumerWidget {
     final theme = Theme.of(context);
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _create(context, ref),
+        onPressed: () => editGoal(context, ref),
         child: const Icon(Icons.add),
       ),
       body: AsyncBody<List<GoalStatus>>(
@@ -282,6 +283,12 @@ class _GoalsTab extends ConsumerWidget {
                           children: [
                             Expanded(child: Text(g.goal.name, style: theme.textTheme.titleMedium)),
                             IconButton(
+                              tooltip: l10n.goalEdit,
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => editGoal(context, ref, goal: g.goal),
+                            ),
+                            IconButton(
+                              tooltip: l10n.actionDelete,
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 final ok = await confirm(
@@ -341,77 +348,6 @@ class _GoalsTab extends ConsumerWidget {
         },
       ),
     );
-  }
-
-  Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-    final name = TextEditingController();
-    final target = TextEditingController();
-    DateTime? due;
-    var wrong = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          scrollable: true,
-          title: Text(l10n.goalNew),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: l10n.goalName)),
-              const SizedBox(height: 12),
-              MoneyField(controller: target, label: l10n.goalTarget, suffix: '₸'),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.goalDue),
-                subtitle: Text(due == null ? '—' : formatDay(ctx, due!)),
-                onTap: () async {
-                  final picked = await pickDate(ctx, due ?? DateTime.now());
-                  if (picked != null) {
-                    setState(() => due = picked);
-                  }
-                },
-              ),
-              if (wrong)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(name.text.trim().isEmpty ? l10n.errInvalidName : l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
-            FilledButton(
-              onPressed: () {
-                if (name.text.trim().isNotEmpty && (Money.tryParse(target.text)?.minor ?? 0) > 0) {
-                  Navigator.pop(ctx, true);
-                } else {
-                  setState(() => wrong = true);
-                }
-              },
-              child: Text(l10n.actionSave),
-            ),
-          ],
-        ),
-      ),
-    );
-    final goalName = name.text;
-    final amount = Money.tryParse(target.text);
-    if (ok != true || !context.mounted) {
-      return;
-    }
-    try {
-      await ref.read(planningServiceProvider).createGoal(
-            name: goalName,
-            target: amount ?? Money.zero,
-            dueDate: due,
-          );
-      ref.bump();
-    } catch (e) {
-      if (context.mounted) {
-        showError(context, e);
-      }
-    }
   }
 
   Future<void> _contribute(BuildContext context, WidgetRef ref, GoalStatus g, int sign) async {
@@ -490,7 +426,7 @@ class _DeadlinesTab extends ConsumerWidget {
     final deadlines = ref.watch(deadlinesProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _create(context, ref),
+        onPressed: () => editDeadline(context, ref),
         child: const Icon(Icons.add),
       ),
       body: AsyncBody<List<DeadlineRow>>(
@@ -506,91 +442,6 @@ class _DeadlinesTab extends ConsumerWidget {
         },
       ),
     );
-  }
-
-  Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-    final title = TextEditingController();
-    final amount = TextEditingController();
-    DateTime due = DateTime.now().add(const Duration(days: 7));
-    var repeat = false;
-    var wrong = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(l10n.dlNew),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: title, maxLength: 80, decoration: InputDecoration(labelText: l10n.dlTitle)),
-                const SizedBox(height: 12),
-                MoneyField(controller: amount, label: l10n.dlAmount, suffix: '₸'),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.dlDue),
-                  subtitle: Text(formatDay(ctx, due)),
-                  onTap: () async {
-                    final picked = await pickDate(ctx, due);
-                    if (picked != null) {
-                      setState(() => due = picked);
-                    }
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.dlRepeat),
-                  value: repeat,
-                  onChanged: (v) => setState(() => repeat = v),
-                ),
-              if (wrong)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(title.text.trim().isEmpty ? l10n.errInvalidName : l10n.errInvalidAmount, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.actionCancel)),
-            FilledButton(
-              onPressed: () {
-                if (title.text.trim().isNotEmpty &&
-                    (amount.text.trim().isEmpty || (Money.tryParse(amount.text)?.minor ?? 0) > 0)) {
-                  Navigator.pop(ctx, true);
-                } else {
-                  setState(() => wrong = true);
-                }
-              },
-              child: Text(l10n.actionSave),
-            ),
-          ],
-        ),
-      ),
-    );
-    final text = title.text;
-    final money = amount.text.trim().isEmpty ? null : Money.tryParse(amount.text);
-    if (ok != true || !context.mounted) {
-      return;
-    }
-    if (amount.text.trim().isNotEmpty && (money == null || money.minor <= 0)) {
-      showMessage(context, l10n.errInvalidAmount);
-      return;
-    }
-    try {
-      await ref.read(planningServiceProvider).createDeadline(
-            title: text,
-            dueDate: due,
-            amount: money,
-            repeatMonthly: repeat,
-          );
-      ref.bump();
-    } catch (e) {
-      if (context.mounted) {
-        showError(context, e);
-      }
-    }
   }
 }
 
@@ -642,45 +493,12 @@ class DeadlineTile extends ConsumerWidget {
                 return;
               }
               _lastPaid[deadline.id] = now;
-              final planning = ref.read(planningServiceProvider);
-              // The tile may be gone when "undo" is tapped.
-              final revision = ref.read(revisionProvider.notifier);
-              await planning.completeDeadline(deadline.id);
-              revision.state++;
-              if (context.mounted) {
-                showMessage(
-                  context,
-                  l10n.dlMarkedPaid,
-                  action: SnackBarAction(
-                    label: l10n.actionUndo,
-                    onPressed: () async {
-                      await planning.reopenDeadline(deadline);
-                      revision.state++;
-                    },
-                  ),
-                );
-              }
+              await payDeadline(context, ref, deadline);
             },
           ),
         ],
       ),
-      onTap: () => _remove(context, ref),
-      onLongPress: () => _remove(context, ref),
+      onTap: () => editDeadline(context, ref, deadline: deadline),
     );
-  }
-
-  Future<void> _remove(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-        final ok = await confirm(
-          context,
-          l10n.confirmDelete(deadline.title),
-          l10n.actionDelete,
-          l10n.actionCancel,
-        );
-        if (!ok) {
-          return;
-        }
-        await ref.read(planningServiceProvider).deleteDeadline(deadline.id);
-        ref.bump();
   }
 }

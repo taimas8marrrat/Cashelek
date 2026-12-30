@@ -11,6 +11,11 @@ enum CategoryKind { income, expense }
 /// of the account currency.
 enum TxType { income, expense, transferOut, transferIn }
 
+/// What a transfer to a person was, in the user's words. [own]: the user's
+/// money on another account, so neither income nor spending. [lent] is only
+/// kept on single operations, never as a habit of a person.
+enum TransferMeaning { help, shared, purchase, lent, own, other }
+
 @DataClassName('PersonRow')
 class People extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -38,6 +43,9 @@ class Accounts extends Table {
       boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  /// Counted in "how much is free". Null means yes.
+  BoolColumn get forSpending => boolean().nullable()();
 }
 
 @DataClassName('CategoryRow')
@@ -89,6 +97,13 @@ class Transactions extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  /// Overrides the usual meaning of transfers to this person.
+  TextColumn get meaning => textEnum<TransferMeaning>().nullable()();
+
+  /// The planned payment this expense has paid.
+  IntColumn get deadlineId =>
+      integer().nullable().references(Deadlines, #id)();
 }
 
 /// Append-only change log. Rows are written in the same database
@@ -156,6 +171,10 @@ class Goals extends Table {
   DateTimeColumn get dueDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  /// The saved money lies on the accounts counted in "how much is free".
+  /// Null: not asked yet.
+  BoolColumn get inAccounts => boolean().nullable()();
 }
 
 /// Deposits into (positive) or withdrawals from (negative) a goal.
@@ -227,5 +246,20 @@ class CapturedNotifications extends Table {
 
   /// Names a shop, so the chosen category can be remembered for it.
   BoolColumn get learnable => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+}
+
+/// What the user has told about transfers to one person. The name itself is
+/// not copied here from the operations, only the key made of it.
+@DataClassName('CounterpartyRow')
+class Counterparties extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// See personKey.
+  TextColumn get matchKey => text().unique()();
+  TextColumn get meaning => textEnum<TransferMeaning>().nullable()();
+
+  /// When the question was answered or skipped; it is asked once.
+  DateTimeColumn get askedAt => dateTime()();
   DateTimeColumn get createdAt => dateTime()();
 }

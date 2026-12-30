@@ -65,10 +65,41 @@ class SeedRule {
   final RuleMatch Function(RuleInput input) result;
 }
 
+/// Whether an operation may be the owner's own money changing its place:
+/// cash or a move between cards. The bank name does not matter here.
+TransferHint ownMoneyHint(String note, {required bool isIncome}) =>
+    classifyWithSeedRules(RuleInput(
+      bank: StatementBank.kaspi,
+      bankType: '',
+      amountMinor: isIncome ? 1 : -1,
+      rawDescription: note,
+      key: normalizeDescription(note),
+    )).hint;
+
+/// True when [key] holds the learned [ruleKey] as whole words. A rule for a
+/// person ("АЛИ М") fits only this person, not "ВАЛИ М" or "ДИАС АЛИ М".
+bool ruleFits(String ruleKey, String key) {
+  if (key == ruleKey) {
+    return true;
+  }
+  const letter = r'[\p{L}\p{N}]';
+  final person = RegExp(r'^\p{L}{2,}(?: \p{L}{2,}){0,2} \p{L}$', unicode: true).hasMatch(ruleKey);
+  final start = person
+      ? '^'
+      : RegExp('^$letter', unicode: true).hasMatch(ruleKey)
+          ? '(?<!$letter)'
+          : '';
+  // Long texts were cut when the rule was saved, maybe inside a word.
+  final end = ruleKey.length < 119 && RegExp('$letter\$', unicode: true).hasMatch(ruleKey)
+      ? '(?!$letter)'
+      : '';
+  return RegExp('$start${RegExp.escape(ruleKey)}$end', unicode: true).hasMatch(key);
+}
+
 bool _any(String key, List<String> parts) => parts.any(key.contains);
 
 final _personName = RegExp(
-  r'^[A-ZА-ЯӘҒҚҢӨҰҮІҺ][a-zа-яәғқңөұүіһ]+(?: [A-ZА-ЯӘҒҚҢӨҰҮІҺ][a-zа-яәғқңөұүіһ]+)?(?: [A-ZА-ЯӘҒҚҢӨҰҮІҺ]\.?)?$',
+  r'^[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+(?:-[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+)?(?: [A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+(?:-[A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ][a-zа-яёəәғқңөұүіһ]+)?)?(?: [A-ZА-ЯЁƏӘҒҚҢӨҰҮІҺ]\.?)?$',
 );
 
 /// Kaspi shows people as "Name L." or "Name Surname".

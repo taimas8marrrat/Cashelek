@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'pin_pad.dart';
+import '../insights/insight_state.dart';
 
 /// Covers the app with the PIN screen on start and after it has been in the
 /// background for a while.
@@ -113,6 +114,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   /// the PIN would protect nothing.
   Future<void> _erase() async {
     await ref.read(reportServiceProvider).eraseAll();
+    await ref.read(insightAnswersProvider.notifier).clear();
     await ref.read(appLockProvider).remove();
     ref.bump();
     if (mounted) {

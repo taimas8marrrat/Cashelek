@@ -222,6 +222,15 @@ void main() {
     await tester.drag(find.byType(ListView).first, const Offset(0, 600));
     await tester.pumpAndSettle();
 
+    // Accounts and figures are folded under the conclusion.
+    final page = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.byType(ExpansionTile), 200, scrollable: page);
+    await tester.drag(page, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ExpansionTile));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Негізгі карта'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Негізгі карта'));
     await tester.pumpAndSettle();
     final buttons = find.byType(OutlinedButton);

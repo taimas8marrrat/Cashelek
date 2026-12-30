@@ -84,7 +84,7 @@ final currentMonthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
 });
 
 final totalBalanceProvider =
-    FutureProvider<({int totalMinor, Set<String> missingRates})>((ref) async {
+    FutureProvider<({int totalMinor, Set<String> missingRates, bool hasOthers})>((ref) async {
   ref.watch(revisionProvider);
   return ref.watch(reportServiceProvider).totalBalance();
 });

@@ -7,6 +7,7 @@ import '../../data/ledger_service.dart';
 import '../../data/db/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/queries.dart';
+import '../../import/import_rules.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -57,6 +58,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
   /// sent one.
   bool _receivedFollows = false;
   bool _linked = false;
+  bool _ownMoney = false;
 
   bool get _editing => widget.transaction != null;
   bool get _isTransfer => _kind == _Kind.transfer;
@@ -73,6 +75,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
     _date = tx.occurredAt;
     _note.text = tx.note;
     _categoryId = tx.categoryId;
+    _ownMoney = tx.meaning == TransferMeaning.own;
     _accountId = tx.accountId;
     switch (tx.type) {
       case TxType.expense:
@@ -118,6 +121,16 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
       _receivedFollows = out.amountMinor == incoming.amountMinor;
       _loaded = true;
     });
+  }
+
+  /// Cash and moves between cards: only the owner knows whose card it was.
+  bool get _canBeOwn {
+    final tx = widget.transaction;
+    return tx != null &&
+        !tx.isAdjustment &&
+        !_isTransfer &&
+        (tx.meaning == TransferMeaning.own ||
+            ownMoneyHint(tx.note, isIncome: tx.type == TxType.income) != TransferHint.none);
   }
 
   String _plain(int minor) => ThousandsFormatter()
@@ -190,9 +203,11 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
           widget.transaction!.id,
           amount: amount,
           occurredAt: _date,
-          categoryId: _categoryId,
+          // An untouched category stays, even one deleted since.
+          categoryId: _categoryId == widget.transaction!.categoryId ? null : _categoryId,
           clearCategory: _categoryId == null,
           note: _note.text.trim(),
+          ownMoney: _canBeOwn ? _ownMoney : null,
         );
       } else {
         final account = _accountId;
@@ -291,9 +306,6 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
         fromAccount.currency != toAccount.currency;
     final kind = _kind == _Kind.income ? CategoryKind.income : CategoryKind.expense;
     final shownCategories = categories.where((c) => c.kind == kind).toList();
-    if (_categoryId != null && !shownCategories.any((c) => c.id == _categoryId)) {
-      _categoryId = null;
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -334,7 +346,13 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                             selected: {_kind},
                             onSelectionChanged: _editing
                                 ? null
-                                : (s) => setState(() => _kind = s.first),
+                                : (s) => setState(() {
+                                      // Categories of income and expenses differ.
+                                      if ((_kind == _Kind.income) != (s.first == _Kind.income)) {
+                                        _categoryId = null;
+                                      }
+                                      _kind = s.first;
+                                    }),
                           ),
                           const SizedBox(height: 16),
                           TextField(
@@ -394,26 +412,36 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                               ),
                             ],
                           ] else ...[
-                            const SizedBox(height: 16),
-                            Text(l10n.opCategory, style: Theme.of(context).textTheme.labelLarge),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                for (final c in <CategoryRow?>[null, ...shownCategories])
-                                  ChoiceChip(
-                                    showCheckmark: false,
-                                    avatar: Icon(
-                                      _categoryId == c?.id ? Icons.check : categoryIcon(c),
-                                      size: 18,
+                            if (_canBeOwn)
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(l10n.opOwnMoney),
+                                subtitle: Text(l10n.opOwnMoneyHint),
+                                value: _ownMoney,
+                                onChanged: (v) => setState(() => _ownMoney = v),
+                              ),
+                            if (!_ownMoney) ...[
+                              const SizedBox(height: 16),
+                              Text(l10n.opCategory, style: Theme.of(context).textTheme.labelLarge),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  for (final c in <CategoryRow?>[null, ...shownCategories])
+                                    ChoiceChip(
+                                      showCheckmark: false,
+                                      avatar: Icon(
+                                        _categoryId == c?.id ? Icons.check : categoryIcon(c),
+                                        size: 18,
+                                      ),
+                                      label: Text(categoryTitle(l10n, c)),
+                                      selected: _categoryId == c?.id,
+                                      onSelected: (_) => setState(() => _categoryId = c?.id),
                                     ),
-                                    label: Text(categoryTitle(l10n, c)),
-                                    selected: _categoryId == c?.id,
-                                    onSelected: (_) => setState(() => _categoryId = c?.id),
-                                  ),
-                              ],
-                            ),
+                                ],
+                              ),
+                            ],
                           ],
                           const SizedBox(height: 12),
                           Card(

@@ -120,18 +120,16 @@ void main() {
   }
 
   test('a database of the previous version gets the new table', () async {
-    final dir = Directory.systemTemp.createTempSync();
-    final file = File('${dir.path}/db.sqlite');
-    var db = AppDatabase(NativeDatabase(file));
-    final id = await LedgerService(db).createAccount(name: 'Kaspi');
-    await db.customStatement('DROP TABLE captured_notifications');
-    await db.customStatement('PRAGMA user_version = 4');
-    await db.close();
-
-    db = AppDatabase(NativeDatabase(file));
+    final db = AppDatabase(NativeDatabase.memory(setup: (raw) {
+      raw
+        ..execute(File('test/fixtures/schema_v5.sql').readAsStringSync())
+        ..execute('DROP TABLE captured_notifications')
+        ..execute("INSERT INTO accounts (name, currency, owner_kind, created_at) "
+            "VALUES ('Kaspi', 'KZT', 'mine', 0)")
+        ..execute('PRAGMA user_version = 4');
+    }));
+    addTearDown(db.close);
     expect(await db.select(db.capturedNotifications).get(), isEmpty);
-    expect((await LedgerService(db).listAccounts()).single.id, id);
-    await db.close();
-    dir.deleteSync(recursive: true);
+    expect((await LedgerService(db).listAccounts()).single.name, 'Kaspi');
   });
 }

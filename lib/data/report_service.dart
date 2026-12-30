@@ -8,6 +8,7 @@ import 'db/app_database.dart';
 import 'db/system_categories.dart';
 import 'ledger_service.dart';
 import 'planning_service.dart';
+import 'transfer_people.dart';
 
 class CategoryTotal {
   const CategoryTotal(this.categoryId, this.totalMinor);
@@ -70,6 +71,7 @@ class ReportService {
     final currencyOf = {
       for (final a in await _db.select(_db.accounts).get()) a.id: a.currency,
     };
+    final people = await TransferPeople.load(_db);
     final txs = await (_db.select(_db.transactions)
           ..where((t) =>
               t.deletedAt.isNull() &
@@ -83,7 +85,7 @@ class ReportService {
     final expenseBy = <int?, int>{};
     final missing = <String>{};
     for (final t in txs) {
-      if (t.isAdjustment || (t.type != TxType.income && t.type != TxType.expense)) {
+      if (t.isAdjustment || people.isOwn(t) || (t.type != TxType.income && t.type != TxType.expense)) {
         continue;
       }
       final currency = currencyOf[t.accountId] ?? baseCurrency;
@@ -117,14 +119,20 @@ class ReportService {
     );
   }
 
-  /// Total balance of all accounts in the base currency.
-  Future<({int totalMinor, Set<String> missingRates})> totalBalance() async {
+  /// Total balance in the base currency: own and shared accounts. Money of
+  /// other people is left out; [hasOthers] tells that there is some.
+  Future<({int totalMinor, Set<String> missingRates, bool hasOthers})> totalBalance() async {
     final conv = await _planning.converter();
     final accounts = await _ledger.listAccounts();
     var total = 0;
+    var hasOthers = false;
     final missing = <String>{};
     for (final a in accounts) {
       if (a.isArchived) {
+        continue;
+      }
+      if (a.ownerKind == OwnerKind.person) {
+        hasOthers = true;
         continue;
       }
       final balance = await _ledger.accountBalance(a.id);
@@ -135,7 +143,7 @@ class ReportService {
         total += value;
       }
     }
-    return (totalMinor: total, missingRates: missing);
+    return (totalMinor: total, missingRates: missing, hasOthers: hasOthers);
   }
 
   // ---------------------------------------------------------- reconciliation
@@ -256,6 +264,7 @@ class ReportService {
       'deadlines': await dump(_db.deadlines),
       'exchangeRates': await dump(_db.exchangeRates),
       'capturedNotifications': await dump(_db.capturedNotifications),
+      'counterparties': await dump(_db.counterparties),
     };
     return jsonEncode(data);
   }
@@ -273,15 +282,16 @@ class ReportService {
 
   /// Children before parents.
   List<TableInfo<Table, dynamic>> get _tables => [
+        _db.counterparties,
         _db.capturedNotifications,
         _db.exchangeRates,
-        _db.deadlines,
         _db.goalEntries,
         _db.goals,
         _db.budgets,
         _db.userRules,
         _db.auditLog,
         _db.transactions,
+        _db.deadlines,
         _db.importBatches,
         _db.categories,
         _db.accounts,
@@ -367,6 +377,12 @@ class ReportService {
         if (root.containsKey('capturedNotifications')) {
           for (final r in list('capturedNotifications')) {
             await _db.into(_db.capturedNotifications).insert(CapturedRow.fromJson(r));
+          }
+        }
+        // Backups made before schema 6 have no meanings of transfers.
+        if (root.containsKey('counterparties')) {
+          for (final r in list('counterparties')) {
+            await _db.into(_db.counterparties).insert(CounterpartyRow.fromJson(r));
           }
         }
         await writeAudit(_db, _now(), 'backup', 'restore', 'restore', {

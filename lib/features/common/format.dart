@@ -16,6 +16,13 @@ String formatMoney(BuildContext context, int minor, [String currency = 'KZT']) {
   return Money(minor).format(locale: locale, symbol: currencySymbol(currency));
 }
 
+/// "1 234 ₸": whole units, for sentences.
+String formatWhole(BuildContext context, int minor) {
+  final locale = Localizations.localeOf(context).toString();
+  final sign = minor < 0 ? '−' : '';
+  return '$sign${NumberFormat.decimalPattern(locale).format((minor.abs() / 100).round())} ₸';
+}
+
 String formatDay(BuildContext context, DateTime date) {
   final locale = Localizations.localeOf(context).toString();
   final pattern = date.year == DateTime.now().year ? 'd MMMM' : 'd MMMM y';

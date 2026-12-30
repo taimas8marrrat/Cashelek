@@ -157,6 +157,7 @@ class AuditScreen extends ConsumerWidget {
                 'goal' => l10n.tabGoals,
                 'deadline' => l10n.tabDeadlines,
                 'rule' => l10n.auditRule,
+                'counterparty' => l10n.trTitle,
                 'rate' => l10n.ratesTitle,
                 'backup' => l10n.auditBackup,
                 _ => r.entityType,

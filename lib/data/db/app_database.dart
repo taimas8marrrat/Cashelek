@@ -21,12 +21,13 @@ part 'app_database.g.dart';
   Deadlines,
   ExchangeRates,
   CapturedNotifications,
+  Counterparties,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,7 +35,8 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
           await seedSystemCategories(this, DateTime.now());
         },
-        onUpgrade: (m, from, to) async {
+        // One transaction: a stop halfway must not leave a half-made schema.
+        onUpgrade: (m, from, to) => transaction(() async {
           if (from < 2) {
             await m.createTable(importBatches);
             await m.createTable(userRules);
@@ -57,7 +59,16 @@ class AppDatabase extends _$AppDatabase {
           if (from < 5) {
             await m.createTable(capturedNotifications);
           }
-        },
+          if (from < 6) {
+            await m.createTable(counterparties);
+            await m.addColumn(accounts, accounts.forSpending);
+            await m.addColumn(transactions, transactions.meaning);
+            await m.addColumn(transactions, transactions.deadlineId);
+            if (from >= 3) {
+              await m.addColumn(goals, goals.inAccounts);
+            }
+          }
+        }),
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },

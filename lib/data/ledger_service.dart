@@ -294,6 +294,7 @@ class LedgerService {
     int? categoryId,
     bool clearCategory = false,
     String? note,
+    bool? ownMoney,
   }) async {
     if (amount != null && amount.minor <= 0) {
       throw const LedgerException('invalidAmount');
@@ -329,12 +330,20 @@ class LedgerService {
       if (note != null && note != row.note) {
         changes['note'] = {'from': row.note, 'to': note};
       }
+      final wasOwn = row.meaning == TransferMeaning.own;
+      final own = ownMoney ?? wasOwn;
+      if (own != wasOwn) {
+        changes['meaning'] = {'from': row.meaning?.name, 'to': own ? 'own' : null};
+      }
       if (changes.isEmpty) {
         return;
       }
 
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
+          meaning: own == wasOwn
+              ? const Value.absent()
+              : Value(own ? TransferMeaning.own : null),
           amountMinor: amount == null ? const Value.absent() : Value(amount.minor),
           occurredAt: occurredAt == null ? const Value.absent() : Value(occurredAt),
           categoryId: Value(newCategory),

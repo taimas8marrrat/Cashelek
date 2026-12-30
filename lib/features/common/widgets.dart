@@ -63,7 +63,13 @@ class MonthSwitcher extends ConsumerWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => move(-1)),
-        Text(formatMonth(context, month), style: Theme.of(context).textTheme.titleMedium),
+        Flexible(
+          child: Text(
+            formatMonth(context, month),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
         IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => move(1)),
       ],
     );

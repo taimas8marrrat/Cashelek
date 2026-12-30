@@ -13,6 +13,7 @@ import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../insights/insight_state.dart';
 
 String _stamp() {
   final n = DateTime.now();
@@ -91,6 +92,7 @@ Future<void> restoreAction(BuildContext context, WidgetRef ref) async {
   try {
     final text = utf8.decode(bytes, allowMalformed: true);
     await ref.read(reportServiceProvider).restoreBackup(text);
+    await ref.read(insightAnswersProvider.notifier).clear();
     ref.bump();
     if (context.mounted) {
       showMessage(context, l10n.settingsRestored);

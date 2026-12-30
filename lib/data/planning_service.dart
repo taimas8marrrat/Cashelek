@@ -5,6 +5,7 @@ import 'audit.dart';
 import 'currency.dart';
 import 'db/app_database.dart';
 import 'ledger_service.dart';
+import 'transfer_people.dart';
 
 const baseCurrency = 'KZT';
 
@@ -50,13 +51,15 @@ class GoalStatus {
     if (due == null || isDone) {
       return null;
     }
-    final months =
-        (due.year - now.year) * 12 + (due.month - now.month) + (due.day >= now.day ? 1 : 0);
+    final months = monthsUntil(due, now);
     if (months <= 0) {
       return null;
     }
     return (leftMinor / months).ceil();
   }
+
+  static int monthsUntil(DateTime due, DateTime now) =>
+      (due.year - now.year) * 12 + (due.month - now.month) + (due.day >= now.day ? 1 : 0);
 }
 
 /// Budgets, savings goals, deadlines and manual exchange rates.
@@ -177,6 +180,7 @@ class PlanningService {
     final conv = await converter();
     final spent = <int, int>{};
     final missing = <int, Set<String>>{};
+    final people = await TransferPeople.load(_db);
     final txs = await (_db.select(_db.transactions)
           ..where((t) =>
               t.deletedAt.isNull() &
@@ -187,7 +191,7 @@ class PlanningService {
         .get();
     for (final t in txs) {
       final cid = t.categoryId;
-      if (cid == null) {
+      if (cid == null || people.isOwn(t)) {
         continue;
       }
       final currency = currencyOf[t.accountId] ?? baseCurrency;
@@ -248,6 +252,55 @@ class PlanningService {
         'dueDate': dueDate?.toIso8601String(),
       });
       return id;
+    });
+  }
+
+  Future<void> updateGoal(
+    int goalId, {
+    required String name,
+    required Money target,
+    DateTime? dueDate,
+  }) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const LedgerException('invalidName');
+    }
+    if (target.minor <= 0) {
+      throw const LedgerException('invalidAmount');
+    }
+    return _db.transaction(() async {
+      final count = await (_db.update(_db.goals)
+            ..where((g) => g.id.equals(goalId) & g.deletedAt.isNull()))
+          .write(GoalsCompanion(
+        name: Value(trimmed),
+        targetMinor: Value(target.minor),
+        dueDate: Value(dueDate),
+      ));
+      if (count == 0) {
+        throw const LedgerException('goalNotFound');
+      }
+      await writeAudit(_db, _now(), 'goal', '$goalId', 'update', {
+        'name': trimmed,
+        'targetMinor': target.minor,
+        'dueDate': dueDate?.toIso8601String(),
+      });
+    });
+  }
+
+  /// Whether the saved money lies on the accounts counted as free money.
+  Future<void> setGoalInAccounts(int goalId, bool inAccounts) {
+    return _db.transaction(() async {
+      await (_db.update(_db.goals)..where((g) => g.id.equals(goalId)))
+          .write(GoalsCompanion(inAccounts: Value(inAccounts)));
+      await writeAudit(_db, _now(), 'goal', '$goalId', 'update', {'inAccounts': inAccounts});
+    });
+  }
+
+  Future<void> setAccountForSpending(int accountId, bool counted) {
+    return _db.transaction(() async {
+      await (_db.update(_db.accounts)..where((a) => a.id.equals(accountId)))
+          .write(AccountsCompanion(forSpending: Value(counted)));
+      await writeAudit(_db, _now(), 'account', '$accountId', 'update', {'forSpending': counted});
     });
   }
 
@@ -353,9 +406,13 @@ class PlanningService {
   }
 
   /// Marks a deadline as paid. A monthly one moves to the next month
-  /// instead of being closed.
-  Future<void> completeDeadline(int id) {
+  /// instead of being closed. [transactionId]: the expense that paid it.
+  Future<void> completeDeadline(int id, {int? transactionId}) {
     return _db.transaction(() async {
+      if (transactionId != null) {
+        await (_db.update(_db.transactions)..where((t) => t.id.equals(transactionId)))
+            .write(TransactionsCompanion(deadlineId: Value(id)));
+      }
       final row = await (_db.select(_db.deadlines)
             ..where((d) => d.id.equals(id) & d.deletedAt.isNull()))
           .getSingleOrNull();
@@ -385,9 +442,56 @@ class PlanningService {
     });
   }
 
-  /// Takes back "paid": [before] is the deadline as it was.
-  Future<void> reopenDeadline(DeadlineRow before) {
+  Future<void> updateDeadline(
+    int id, {
+    required String title,
+    required DateTime dueDate,
+    Money? amount,
+    bool repeatMonthly = false,
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) {
+      throw const LedgerException('invalidName');
+    }
+    if (amount != null && amount.minor <= 0) {
+      throw const LedgerException('invalidAmount');
+    }
     return _db.transaction(() async {
+      final row = await (_db.select(_db.deadlines)
+            ..where((d) => d.id.equals(id) & d.deletedAt.isNull()))
+          .getSingleOrNull();
+      if (row == null) {
+        throw const LedgerException('deadlineNotFound');
+      }
+      final day = DateTime(dueDate.year, dueDate.month, dueDate.day);
+      // 31 stays 31 when only the title or the amount changes.
+      final repeatDay = day == row.dueDate ? row.repeatDay ?? day.day : day.day;
+      await (_db.update(_db.deadlines)..where((d) => d.id.equals(id))).write(
+        DeadlinesCompanion(
+          title: Value(trimmed),
+          amountMinor: Value(amount?.minor),
+          dueDate: Value(day),
+          repeatMonthly: Value(repeatMonthly),
+          repeatDay: Value(repeatMonthly ? repeatDay : null),
+        ),
+      );
+      await writeAudit(_db, _now(), 'deadline', '$id', 'update', {
+        'title': trimmed,
+        'dueDate': day.toIso8601String(),
+        'amountMinor': amount?.minor,
+        'repeatMonthly': repeatMonthly,
+      });
+    });
+  }
+
+  /// Takes back "paid": [before] is the deadline as it was. [transactionId]
+  /// is the expense that was marked as its payment.
+  Future<void> reopenDeadline(DeadlineRow before, {int? transactionId}) {
+    return _db.transaction(() async {
+      if (transactionId != null) {
+        await (_db.update(_db.transactions)..where((t) => t.id.equals(transactionId)))
+            .write(const TransactionsCompanion(deadlineId: Value(null)));
+      }
       await (_db.update(_db.deadlines)..where((d) => d.id.equals(before.id))).write(
         DeadlinesCompanion(
           dueDate: Value(before.dueDate),

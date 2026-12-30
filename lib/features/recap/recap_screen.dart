@@ -13,6 +13,7 @@ import '../../data/db/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/queries.dart';
 import '../../data/recap.dart';
+import '../../data/transfer_people.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -37,6 +38,7 @@ final _recapDataProvider = FutureProvider.autoDispose<_Data>((ref) async {
   final accounts = await db.select(db.accounts).get();
   final categories = await db.select(db.categories).get();
   final converter = await planning.converter();
+  final people = await TransferPeople.load(db);
   final goals = await planning.listGoals();
   final percent = goals.isEmpty
       ? 0
@@ -53,6 +55,7 @@ final _recapDataProvider = FutureProvider.autoDispose<_Data>((ref) async {
           to: to,
           previousFrom: previousFrom,
           banks: banks,
+          people: people,
         ),
     goalsCount: goals.length,
     goalsPercent: percent,
