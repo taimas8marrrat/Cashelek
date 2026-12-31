@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/db/app_database.dart';
 import '../../data/queries.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../common/widgets.dart';
 import 'review_screen.dart';
 
 /// Explains the access before asking for it, then banks and the reminder.
@@ -32,15 +33,16 @@ class CaptureSettingsScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.captureTitle)),
+      appBar: AppBar(title: FitText(l10n.captureTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(l10n.captureIntro),
+          Text(l10n.captureIntro, style: theme.textTheme.bodyLarge),
           const SizedBox(height: 8),
-          Text(l10n.capturePrivacy, style: theme.textTheme.bodySmall),
-          const SizedBox(height: 16),
-          Text(l10n.captureStepBanks, style: theme.textTheme.titleSmall),
+          HintText(l10n.capturePrivacy),
+          MoreInfo(label: l10n.actionMore, children: [HintText(l10n.capturePrivacyMore)]),
+          const SizedBox(height: 8),
+          Text(l10n.captureStepBanks, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -57,7 +59,7 @@ class CaptureSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(l10n.captureStepAccess, style: theme.textTheme.titleSmall),
+          Text(l10n.captureStepAccess, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Card(
             child: Padding(
@@ -88,11 +90,16 @@ class CaptureSettingsScreen extends ConsumerWidget {
                       onPressed: platform.openAccess,
                       child: Text(l10n.captureAccessOpen),
                     ),
-                    const SizedBox(height: 12),
-                    Text(l10n.captureRestricted, style: theme.textTheme.bodySmall),
-                    TextButton(
-                      onPressed: platform.openAppInfo,
-                      child: Text(l10n.captureAppInfo),
+                    const SizedBox(height: 4),
+                    MoreInfo(
+                      label: l10n.captureTrouble,
+                      children: [
+                        HintText(l10n.captureRestricted),
+                        TextButton(
+                          onPressed: platform.openAppInfo,
+                          child: Text(l10n.captureAppInfo),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -100,7 +107,7 @@ class CaptureSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(l10n.captureStepReminder, style: theme.textTheme.titleSmall),
+          Text(l10n.captureStepReminder, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -177,7 +184,9 @@ class _BankTile extends StatelessWidget {
           title: Text(bank.title),
           subtitle: accounts.isEmpty
               ? Text(l10n.captureNoAccount(bank.title))
-              : (accounts.length == 1 ? Text(accounts.single.name) : null),
+              : (accounts.length == 1 && accounts.single.name != bank.title
+                  ? Text(accounts.single.name)
+                  : null),
           value: on,
           onChanged: accounts.isEmpty ? null : (v) => onChanged(v ? accounts.first.id : null),
         ),
@@ -185,6 +194,7 @@ class _BankTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: DropdownButtonFormField<int>(
+              style: Theme.of(context).textTheme.bodyLarge,
               value: accountId,
               isExpanded: true,
               decoration: InputDecoration(labelText: l10n.captureAccount),

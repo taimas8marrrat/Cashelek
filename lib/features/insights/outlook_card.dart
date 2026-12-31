@@ -120,7 +120,7 @@ class OutlookCard extends ConsumerWidget {
                 : Text(
                     text.title,
                     style: theme.textTheme.titleLarge
-                        ?.copyWith(color: colors.onHero, fontWeight: FontWeight.w700, height: 1.3),
+                        ?.copyWith(color: colors.onHero, fontSize: 22, fontWeight: FontWeight.w700, height: 1.3),
                   ),
           ),
           if (text.hint != null) ...[

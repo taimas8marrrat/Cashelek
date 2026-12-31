@@ -22,7 +22,7 @@ class BudgetsScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(l10n.navBudgets),
+          title: FitText(l10n.navBudgets),
           bottom: TabBar(
             // Large names scroll instead of being cut off.
             isScrollable: hasLargeText(context),
@@ -126,6 +126,7 @@ class _BudgetsTab extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<int>(
+                style: Theme.of(context).textTheme.bodyLarge,
                 isExpanded: true,
                 value: categoryId,
                 decoration: InputDecoration(labelText: l10n.opCategory),

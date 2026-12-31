@@ -233,6 +233,140 @@ Future<bool> confirm(BuildContext context, String text, String yes, String no) a
   return result ?? false;
 }
 
+/// One line that gets smaller instead of being cut off or broken in a word.
+class FitText extends StatelessWidget {
+  const FitText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, maxLines: 1, style: style),
+      );
+}
+
+/// A short explanation: readable, but quieter than names and sums.
+class HintText extends StatelessWidget {
+  const HintText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
+  }
+}
+
+/// A button that opens the rest of a long explanation in place.
+class MoreInfo extends StatefulWidget {
+  const MoreInfo({super.key, required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  State<MoreInfo> createState() => _MoreInfoState();
+}
+
+class _MoreInfoState extends State<MoreInfo> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          expanded: _open,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+            iconAlignment: IconAlignment.end,
+            icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
+            label: Text(widget.label),
+            onPressed: () => setState(() => _open = !_open),
+          ),
+        ),
+        if (_open) ...widget.children,
+      ],
+    );
+  }
+}
+
+/// Rows that are only names to tap: not bold, there is nothing to single out.
+class MenuTiles extends StatelessWidget {
+  const MenuTiles({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTileTheme.merge(
+      titleTextStyle: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurface),
+      child: Column(children: children),
+    );
+  }
+}
+
+/// A list row with a sum. With large system text the sum goes under the name
+/// instead of squeezing it.
+class SumTile extends StatelessWidget {
+  const SumTile({
+    super.key,
+    this.leading,
+    required this.title,
+    required this.sum,
+    this.caption,
+    this.sumColor,
+    this.titleLines = 1,
+    this.extra,
+    this.onTap,
+  });
+
+  final Widget? leading;
+  final String title;
+  final int titleLines;
+  final String? caption;
+  final String sum;
+  final Color? sumColor;
+
+  /// Shown under everything else, such as a bar.
+  final Widget? extra;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = hasLargeText(context);
+    final amount = Text(
+      sum,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: sumColor),
+    );
+    final below = [
+      if (caption != null && caption!.isNotEmpty)
+        Text(caption!, maxLines: large ? 2 : 1, overflow: TextOverflow.ellipsis),
+      if (large) amount,
+      if (extra != null) extra!,
+    ];
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      leading: leading,
+      title: Text(title, maxLines: large ? 2 : titleLines, overflow: TextOverflow.ellipsis),
+      subtitle: below.isEmpty
+          ? null
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: below),
+      trailing: large ? null : amount,
+      onTap: onTap,
+    );
+  }
+}
+
 /// Rounded square with an icon: the leading mark of list rows.
 class IconBadge extends StatelessWidget {
   const IconBadge({super.key, required this.icon, this.color, this.background});
@@ -284,12 +418,11 @@ class StatusBadge extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: color, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
+            ),
           ),
         ],
       ),

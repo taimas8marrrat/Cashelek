@@ -30,7 +30,7 @@ class OperationsScreen extends ConsumerWidget {
         ref.read(operationsAccountFilterProvider.notifier).state = id;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.navOperations)),
+      appBar: AppBar(title: FitText(l10n.navOperations)),
       floatingActionButton: FloatingActionButton(
         heroTag: 'operations-add',
         tooltip: l10n.opNew,
@@ -209,27 +209,16 @@ class _DayGroup extends StatelessWidget {
         : (isIn ? colors.income : theme.colorScheme.onSurface);
     final noCategory = !isTransfer && !isOwn && category == null;
 
-    final sum = Text(amount, style: theme.textTheme.titleSmall?.copyWith(color: color));
-    final large = hasLargeText(context);
-    final caption = details.isEmpty
-        ? null
-        : Text(details, maxLines: large ? 2 : 1, overflow: TextOverflow.ellipsis);
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+    return SumTile(
       leading: IconBadge(
         icon: isTransfer || isOwn ? Icons.swap_horiz : categoryIcon(category),
         color: noCategory ? colors.warning : null,
         background: noCategory ? colors.warningContainer : null,
       ),
-      title: Text(title, maxLines: large ? 2 : 1, overflow: TextOverflow.ellipsis),
-      subtitle: large
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [if (caption != null) caption, sum],
-            )
-          : caption,
-      trailing: large ? null : sum,
+      title: title,
+      caption: details,
+      sum: amount,
+      sumColor: color,
       onTap: () => openOperationForm(context, transaction: t),
     );
   }

@@ -186,7 +186,7 @@ class _RecapScreenState extends ConsumerState<RecapScreen> {
     final theme = Theme.of(context);
     final data = ref.watch(_recapDataProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.recapTitle)),
+      appBar: AppBar(title: FitText(l10n.recapTitle)),
       body: AsyncBody<_Data>(
         value: data,
         builder: (d) {
@@ -244,7 +244,13 @@ class _RecapScreenState extends ConsumerState<RecapScreen> {
                       onPressed: () => _step(-1),
                       icon: const Icon(Icons.chevron_left),
                     ),
-                    Text(_title(context), style: theme.textTheme.titleMedium),
+                    Flexible(
+                      child: Text(
+                        _title(context),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
                     IconButton(
                       tooltip: l10n.recapNext,
                       onPressed: () => _step(1),
@@ -314,7 +320,7 @@ class _RecapScreenState extends ConsumerState<RecapScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.recapTransfersHint, style: theme.textTheme.bodySmall),
+                HintText(l10n.recapTransfersHint),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : _share,

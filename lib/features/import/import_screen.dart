@@ -236,7 +236,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.importTitle)),
+      appBar: AppBar(title: FitText(l10n.importTitle)),
       bottomNavigationBar: preview == null
           ? null
           : SafeArea(
@@ -260,6 +260,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                 _Steps(current: _result != null ? 2 : (preview != null ? 1 : 0)),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<int>(
+                  style: Theme.of(context).textTheme.bodyLarge,
                   isExpanded: true,
                   value: accounts.any((a) => a.account.id == _accountId) ? _accountId : null,
                   decoration: InputDecoration(labelText: l10n.importIntoAccount),
@@ -279,10 +280,12 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     label: Text(l10n.importPick),
                     onPressed: _accountId == null || _busy ? null : _pick,
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.importBanks, style: Theme.of(context).textTheme.bodySmall),
-                ),
+                // Helps to choose a file; later it is only in the way.
+                if (preview == null && _result == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: HintText(l10n.importBanks),
+                  ),
                 if (_busy)
                   Padding(
                     padding: const EdgeInsets.only(top: 24),
@@ -356,7 +359,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(l10n.importSetOpening(
-            formatMoney(context, preview.statement.openingMinor!, currency),
+            formatShort(context, preview.statement.openingMinor!, currency),
           )),
           value: _setOpening,
           onChanged: (v) => setState(() => _setOpening = v ?? false),
@@ -386,7 +389,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     Expanded(
                       child: Text(l10n.importMismatch(
                         _checkName(l10n, c.label),
-                        formatMoney(context, c.differenceMinor, _checkCurrency(s, currency)),
+                        formatShort(context, c.differenceMinor, _checkCurrency(s, currency)),
                       )),
                     ),
                   ]),
@@ -461,6 +464,13 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
               background: colors.incomeContainer,
             ),
     };
+    final large = hasLargeText(context);
+    final sum = Text(
+      formatShort(context, r.row.amountMinor, r.row.currency),
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: r.row.isIncome ? context.appColors.income : null,
+      ),
+    );
     return Opacity(
       opacity: r.include ? 1 : 0.5,
       child: Card(
@@ -480,31 +490,31 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        Text(
+                          r.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        if (large) sum,
                         const SizedBox(height: 4),
                         Wrap(
                           spacing: 8,
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(formatDay(context, r.row.date), style: theme.textTheme.bodySmall),
+                            HintText(formatDay(context, r.row.date)),
                             badge,
                           ],
                         ),
                       ],
                     ),
                   ),
-                  Text(
-                    formatMoney(context, r.row.amountMinor, r.row.currency),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: r.row.isIncome ? context.appColors.income : null,
-                    ),
-                  ),
+                  if (!large) ...[const SizedBox(width: 8), sum],
                 ],
               ),
               if (isFresh && r.include && r.hint != TransferHint.none)
                 CheckboxListTile(
-                  dense: true,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(l10n.opOwnMoney),
@@ -515,6 +525,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
               if (isFresh && r.include && !r.ownMoney) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int?>(
+                  style: Theme.of(context).textTheme.bodyLarge,
                   isExpanded: true,
                   value: options.any((c) => c.id == r.categoryId) ? r.categoryId : null,
                   isDense: true,
@@ -535,10 +546,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                 if (r.categoryId != null &&
                     (!r.ruleId.startsWith('user:') || r.categoryId != r.ruleCategoryId))
                   CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
+                      contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(l10n.importLearn),
+                    title: Text(l10n.importLearn, style: theme.textTheme.bodyMedium),
                     value: r.learnRule,
                     onChanged: (v) => _update(r.copyWith(learnRule: v ?? false)),
                   ),
@@ -561,7 +571,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final nameOf = {for (final a in accounts) a.account.id: a.account.name};
     return [
       const SizedBox(height: 24),
-      Text(l10n.importHistory, style: Theme.of(context).textTheme.titleSmall),
+      Text(l10n.importHistory, style: Theme.of(context).textTheme.titleMedium),
       for (final b in batches)
         Card(
           child: ListTile(
@@ -598,7 +608,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             child: ListTile(
               title: Text('${s.outAccountName} → ${s.inAccountName}'),
               subtitle: Text(
-                '${formatDay(context, s.date)} · ${formatMoney(context, s.amountMinor, s.currency)}',
+                '${formatDay(context, s.date)} · ${formatShort(context, s.amountMinor, s.currency)}',
               ),
               trailing: TextButton(
                 onPressed: () => _link(s),
@@ -623,7 +633,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       OutlinedButton(onPressed: _undo, child: Text(l10n.importUndo)),
       if (_links.isNotEmpty) ...[
         const SizedBox(height: 24),
-        Text(l10n.importLinksTitle, style: theme.textTheme.titleSmall),
+        Text(l10n.importLinksTitle, style: theme.textTheme.titleMedium),
         ..._linkCards(context),
       ],
     ];
@@ -657,10 +667,10 @@ class _Steps extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
+                FitText(
                   '${i + 1}. ${labels[i]}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: i == current ? FontWeight.w700 : FontWeight.w400,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: i == current ? FontWeight.w700 : null,
                   ),
                 ),
               ],

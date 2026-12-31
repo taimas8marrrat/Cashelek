@@ -25,7 +25,7 @@ class HomeShell extends ConsumerWidget {
       bottomNavigationBar: MediaQuery.withClampedTextScaling(
         maxScaleFactor: switch (MediaQuery.sizeOf(context).width) {
           < 360 => 0.9,
-          < 430 => 1,
+          < 430 => 1.15,
           _ => 1.3,
         },
         // On iPhones (the web version) the rounded screen corners cut off the

@@ -33,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.appTitle),
+        title: FitText(l10n.appTitle),
         actions: [
           IconButton(
             tooltip: l10n.homeReports,
@@ -203,7 +203,7 @@ class _BalanceCard extends ConsumerWidget {
     ];
     return HeroCard(
       label: l10n.homeTotalBalance,
-      value: formatMoney(context, balance?.totalMinor ?? 0),
+      value: formatShort(context, balance?.totalMinor ?? 0),
       note: notes.isEmpty ? null : notes.join('\n'),
     );
   }
@@ -284,7 +284,7 @@ class _AccountStrip extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                formatMoney(context, a.balance.minor, a.account.currency),
+                                formatShort(context, a.balance.minor, a.account.currency),
                                 style: theme.textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w600),
                               ),
@@ -343,7 +343,7 @@ class _MonthCard extends ConsumerWidget {
     }
 
     String signed(int minor, String sign) =>
-        minor == 0 ? formatMoney(context, 0) : '$sign${formatMoney(context, minor)}';
+        minor == 0 ? formatShort(context, 0) : '$sign${formatShort(context, minor)}';
 
     return Card(
       child: Padding(
@@ -361,7 +361,7 @@ class _MonthCard extends ConsumerWidget {
             const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Divider()),
             row(
               l10n.homeNet,
-              net > 0 ? signed(net, '+') : formatMoney(context, net),
+              net > 0 ? signed(net, '+') : formatShort(context, net),
               bold: true,
             ),
             if (limit > 0) ...[

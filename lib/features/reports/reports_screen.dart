@@ -21,7 +21,7 @@ class ReportsScreen extends ConsumerWidget {
     final categories = ref.watch(allCategoriesProvider).valueOrNull ?? const [];
     final categoryOf = {for (final c in categories) c.id: c};
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.reportsTitle)),
+      appBar: AppBar(title: FitText(l10n.reportsTitle)),
       body: Column(
         children: [
           const MonthSwitcher(),
@@ -87,14 +87,17 @@ class _Section extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-            const SizedBox(width: 8),
-            Text(formatMoney(context, total), style: theme.textTheme.titleMedium),
-          ],
-        ),
+        if (hasLargeText(context)) ...[
+          Text(title, style: theme.textTheme.titleMedium),
+          Text(formatShort(context, total), style: theme.textTheme.titleMedium),
+        ] else
+          Row(
+            children: [
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              const SizedBox(width: 8),
+              Text(formatShort(context, total), style: theme.textTheme.titleMedium),
+            ],
+          ),
         const SizedBox(height: 8),
         for (final r in rows)
           Padding(
@@ -109,7 +112,7 @@ class _Section extends StatelessWidget {
                       child: Text(categoryTitle(l10n, r.categoryId == null ? null : categoryOf[r.categoryId])),
                     ),
                     const SizedBox(width: 8),
-                    Text(formatMoney(context, r.totalMinor)),
+                    Text(formatShort(context, r.totalMinor), style: theme.textTheme.titleSmall),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -134,7 +137,7 @@ class AuditScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final audit = ref.watch(auditProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.auditTitle)),
+      appBar: AppBar(title: FitText(l10n.auditTitle)),
       body: AsyncBody<List<AuditRow>>(
         value: audit,
         builder: (rows) {
@@ -179,13 +182,15 @@ class AuditScreen extends ConsumerWidget {
               String two(int v) => v.toString().padLeft(2, '0');
               final t = r.createdAt;
               return ListTile(
-                dense: true,
                 title: Text('$entity · $action'),
                 subtitle: details.isEmpty ? null : Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
                 trailing: Text(
                   '${two(t.day)}.${two(t.month)}.${t.year}\n${two(t.hour)}:${two(t.minute)}',
                   textAlign: TextAlign.end,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               );
             },
@@ -207,7 +212,7 @@ class AuditScreen extends ConsumerWidget {
       final text = data['name'] ?? data['title'] ?? data['note'] ?? data['matchKey'];
       return [
         if (text is String && text.isNotEmpty) text,
-        if (money is int) Money(money).format(locale: Localizations.localeOf(context).toString(), symbol: '').trim(),
+        if (money is int) Money(money).format(locale: Localizations.localeOf(context).toString(), symbol: '').trim().replaceFirst(RegExp(r'[.,]00$'), ''),
       ].join(' · ');
     } on FormatException {
       return '';

@@ -266,7 +266,6 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return text.labelMedium?.copyWith(
-            letterSpacing: 0,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
           );
@@ -285,11 +284,14 @@ class AppTheme {
     TextStyle? s(TextStyle? base, double size, FontWeight weight, double height) => base
         ?.copyWith(fontSize: size, fontWeight: weight, height: height, letterSpacing: 0);
     return t.copyWith(
+      titleLarge: s(t.titleLarge, 20, FontWeight.w600, 1.25),
       titleMedium: s(t.titleMedium, 18, FontWeight.w600, 1.3),
       titleSmall: s(t.titleSmall, 16, FontWeight.w600, 1.3),
       bodyLarge: s(t.bodyLarge, 16, FontWeight.w500, 1.4),
       bodyMedium: s(t.bodyMedium, 14, FontWeight.w500, 1.4),
       bodySmall: s(t.bodySmall, 14, FontWeight.w500, 1.35),
+      labelMedium: s(t.labelMedium, 12, FontWeight.w500, 1.3),
+      labelSmall: s(t.labelSmall, 13, FontWeight.w600, 1.3),
     );
   }
 
