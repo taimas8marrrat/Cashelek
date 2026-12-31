@@ -151,6 +151,15 @@ void main() {
       await tester.tap(find.byIcon(Icons.receipt_long_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Айгерим К.'), findsWidgets);
+      await tester.tap(find.byIcon(Icons.pie_chart_outline));
+      await tester.pumpAndSettle();
+      for (final tab in [1, 2]) {
+        await tester.ensureVisible(find.byType(Tab).at(tab));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Tab).at(tab));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Аренда'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   }

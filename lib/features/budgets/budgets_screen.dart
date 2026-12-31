@@ -23,11 +23,15 @@ class BudgetsScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.navBudgets),
-          bottom: TabBar(tabs: [
-            Tab(text: l10n.tabBudgets),
-            Tab(text: l10n.tabGoals),
-            Tab(text: l10n.tabDeadlines),
-          ]),
+          bottom: TabBar(
+            // Large names scroll instead of being cut off.
+            isScrollable: hasLargeText(context),
+            tabs: [
+              Tab(text: l10n.tabBudgets),
+              Tab(text: l10n.tabGoals),
+              Tab(text: l10n.tabDeadlines),
+            ],
+          ),
         ),
         body: const TabBarView(children: [_BudgetsTab(), _GoalsTab(), _DeadlinesTab()]),
       ),
@@ -192,6 +196,8 @@ class _BudgetCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final s = status;
+    final caption =
+        theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Card(
       child: InkWell(
         onTap: onTap,
@@ -203,23 +209,28 @@ class _BudgetCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(categoryIcon(s.category)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(categoryTitle(l10n, s.category), style: theme.textTheme.titleMedium)),
-                  Flexible(
-                    child: Text(
-                      s.isOver
-                          ? l10n.budgetOver(formatMoney(context, -s.leftMinor))
-                          : l10n.budgetLeft(formatMoney(context, s.leftMinor)),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: s.isOver ? theme.colorScheme.error : null,
-                      ),
+                  IconBadge(icon: categoryIcon(s.category)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(categoryTitle(l10n, s.category), style: theme.textTheme.titleSmall),
+                        // Under the name, so that a long sum is never split.
+                        Text(
+                          s.isOver
+                              ? l10n.budgetOver(formatShort(context, -s.leftMinor))
+                              : l10n.budgetLeft(formatShort(context, s.leftMinor)),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: s.isOver ? theme.colorScheme.error : null,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               LinearProgressIndicator(
                 value: s.ratio.clamp(0, 1).toDouble(),
                 color: _barColor(context, s),
@@ -229,10 +240,10 @@ class _BudgetCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 l10n.budgetSpent(
-                  formatMoney(context, s.spentMinor),
-                  formatMoney(context, s.limitMinor),
+                  formatPlain(context, s.spentMinor),
+                  formatShort(context, s.limitMinor),
                 ),
-                style: theme.textTheme.bodySmall,
+                style: caption,
               ),
               if (s.missingRates.isNotEmpty)
                 Text(
@@ -269,6 +280,27 @@ class _GoalsTab extends ConsumerWidget {
             return EmptyState(icon: Icons.flag_outlined, text: l10n.goalEmpty);
           }
           final now = DateTime.now();
+          // What is left to do for the goal, in one line.
+          String? plan(GoalStatus g) {
+            final due = g.goal.dueDate;
+            final monthly = g.monthlyNeededMinor(now);
+            if (g.isDone) {
+              return l10n.goalReached;
+            }
+            if (due == null) {
+              return null;
+            }
+            if (monthly == null) {
+              return '${l10n.goalDue}: ${formatDay(context, due)}';
+            }
+            // Whole units, rounded up: rounding down would miss the goal.
+            final whole = (monthly / 100).ceil() * 100;
+            return l10n.goalMonthly(
+              formatShort(context, whole, g.goal.currency),
+              formatDay(context, due),
+            );
+          }
+
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
             children: [
@@ -312,18 +344,19 @@ class _GoalsTab extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         const SizedBox(height: 8),
-                        Text(l10n.goalSaved(
-                          formatMoney(context, g.savedMinor, g.goal.currency),
-                          formatMoney(context, g.goal.targetMinor, g.goal.currency),
-                        )),
-                        if (g.isDone)
-                          Text(l10n.goalReached)
-                        else if (g.monthlyNeededMinor(now) != null)
-                          Text(l10n.goalMonthly(
-                            formatMoney(context, g.monthlyNeededMinor(now)!, g.goal.currency),
-                          )),
-                        if (g.goal.dueDate != null)
-                          Text('${l10n.goalDue}: ${formatDay(context, g.goal.dueDate!)}'),
+                        Text(
+                          l10n.goalSaved(
+                            formatPlain(context, g.savedMinor, g.goal.currency),
+                            formatShort(context, g.goal.targetMinor, g.goal.currency),
+                          ),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        if (plan(g) case final text?)
+                          Text(
+                            text,
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                          ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -436,8 +469,11 @@ class _DeadlinesTab extends ConsumerWidget {
             return EmptyState(icon: Icons.event_available_outlined, text: l10n.dlEmpty);
           }
           return ListView(
-            padding: const EdgeInsets.only(bottom: 88),
-            children: [for (final d in list) DeadlineTile(deadline: d)],
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            children: [
+              for (final d in list)
+                Card(clipBehavior: Clip.antiAlias, child: DeadlineTile(deadline: d)),
+            ],
           );
         },
       ),

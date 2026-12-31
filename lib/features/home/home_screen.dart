@@ -369,8 +369,9 @@ class _MonthCard extends ConsumerWidget {
               ProgressLine(value: spent / limit, color: theme.colorScheme.primary),
               const SizedBox(height: 6),
               Text(
-                l10n.budgetSpent(formatMoney(context, spent), formatMoney(context, limit)),
-                style: theme.textTheme.bodySmall,
+                l10n.budgetSpent(formatPlain(context, spent), formatShort(context, limit)),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
             if (hot.isNotEmpty) ...[
@@ -392,8 +393,8 @@ class _MonthCard extends ConsumerWidget {
                       Flexible(
                         child: Text(
                           b.isOver
-                              ? l10n.budgetOver(formatMoney(context, -b.leftMinor))
-                              : l10n.budgetLeft(formatMoney(context, b.leftMinor)),
+                              ? l10n.budgetOver(formatShort(context, -b.leftMinor))
+                              : l10n.budgetLeft(formatShort(context, b.leftMinor)),
                           textAlign: TextAlign.end,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: b.isOver ? colors.expense : colors.warning,

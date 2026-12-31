@@ -155,7 +155,8 @@
       "target": {"type": "Object"}
     }
   },
-  "goalMonthly": "Откладывайте {amount} в месяц",
+  "goalMonthly": "По {amount} в месяц до {date}",
+  "@goalMonthly": {"placeholders": {"amount": {"type": "String"}, "date": {"type": "String"}}},
   "goalReached": "Цель достигнута",
   "goalEmpty": "Целей пока нет",
   "dlNew": "Новый срок",

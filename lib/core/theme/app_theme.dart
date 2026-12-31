@@ -215,6 +215,12 @@ class AppTheme {
         subtitleTextStyle: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         leadingAndTrailingTextStyle: text.titleSmall?.copyWith(color: scheme.onSurface),
       ),
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelColor: scheme.primary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        labelStyle: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: text.bodySmall,
+      ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
