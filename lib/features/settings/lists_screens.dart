@@ -68,7 +68,7 @@ class CategoriesScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final categories = ref.watch(categoriesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.catTitle)),
+      appBar: AppBar(title: FitText(l10n.catTitle)),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _add(context, ref),
         child: const Icon(Icons.add),
@@ -83,26 +83,28 @@ class CategoriesScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
                   kind == CategoryKind.expense ? l10n.catExpenses : l10n.catIncomes,
-                  style: Theme.of(context).textTheme.titleSmall,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              for (final c in list.where((c) => c.kind == kind))
-                ListTile(
-                  leading: Icon(categoryIcon(c)),
-                  title: Text(categoryTitle(l10n, c)),
-                  trailing: c.nameKey != null
-                      ? null
-                      : IconButton(
-                          tooltip: l10n.actionDelete,
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _remove(
-                            context,
-                            ref,
-                            categoryTitle(l10n, c),
-                            () => ref.read(ledgerServiceProvider).deleteCategory(c.id),
+              MenuTiles(children: [
+                for (final c in list.where((c) => c.kind == kind))
+                  ListTile(
+                    leading: Icon(categoryIcon(c)),
+                    title: Text(categoryTitle(l10n, c)),
+                    trailing: c.nameKey != null
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.actionDelete,
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _remove(
+                              context,
+                              ref,
+                              categoryTitle(l10n, c),
+                              () => ref.read(ledgerServiceProvider).deleteCategory(c.id),
+                            ),
                           ),
-                        ),
-                ),
+                  ),
+              ]),
             ],
           ],
         ),
@@ -169,7 +171,7 @@ class PeopleScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final people = ref.watch(peopleProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsPeople)),
+      appBar: AppBar(title: FitText(l10n.settingsPeople)),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final name = await _askText(context, title: l10n.personNew, label: l10n.personName);
@@ -221,14 +223,14 @@ class RatesScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final rates = ref.watch(ratesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.ratesTitle)),
+      appBar: AppBar(title: FitText(l10n.ratesTitle)),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _edit(context, ref, null),
         child: const Icon(Icons.add),
       ),
       body: Column(
         children: [
-          Padding(padding: const EdgeInsets.all(16), child: Text(l10n.ratesHint)),
+          Padding(padding: const EdgeInsets.all(16), child: HintText(l10n.ratesHint)),
           Expanded(
             child: AsyncBody<List<RateRow>>(
               value: rates,

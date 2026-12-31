@@ -24,7 +24,7 @@ class ReviewScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.reviewTitle)),
+      appBar: AppBar(title: FitText(l10n.reviewTitle)),
       body: AsyncBody<CaptureInbox>(
         value: ref.watch(captureInboxProvider),
         builder: (inbox) {
@@ -73,12 +73,12 @@ class _Section extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-          child: Text(title, style: theme.textTheme.titleSmall),
+          child: Text(title, style: theme.textTheme.titleMedium),
         ),
         if (hint != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: Text(hint!, style: theme.textTheme.bodySmall),
+            child: HintText(hint!),
           ),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -117,7 +117,7 @@ class _OperationTile extends ConsumerWidget {
         background: waiting ? colors.warningContainer : null,
       ),
       title: Text(
-        '${isIn ? '+' : '−'}${formatMoney(context, t.amountMinor, account?.currency ?? 'KZT')}',
+        '${isIn ? '+' : '−'}${formatShort(context, t.amountMinor, account?.currency ?? 'KZT')}',
       ),
       subtitle: Text(
         [
@@ -192,10 +192,7 @@ class _OperationTile extends ConsumerWidget {
               Text(l10n.opCategory, style: Theme.of(sheet).textTheme.titleMedium),
               if (op.captured.learnable) ...[
                 const SizedBox(height: 4),
-                Text(
-                  l10n.reviewRemember(op.transaction.note),
-                  style: Theme.of(sheet).textTheme.bodySmall,
-                ),
+                HintText(l10n.reviewRemember(op.transaction.note)),
               ],
               const SizedBox(height: 12),
               Wrap(
@@ -246,7 +243,7 @@ class _LinkTile extends ConsumerWidget {
     return ListTile(
       contentPadding: const EdgeInsets.only(left: 14, right: 4),
       leading: const IconBadge(icon: Icons.swap_horiz),
-      title: Text(formatMoney(context, link.amountMinor, link.currency)),
+      title: Text(formatShort(context, link.amountMinor, link.currency)),
       subtitle: Text(
         '${link.outAccountName} → ${link.inAccountName} · ${formatDay(context, link.date)}',
         maxLines: 2,

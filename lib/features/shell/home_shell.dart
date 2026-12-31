@@ -20,9 +20,14 @@ class HomeShell extends ConsumerWidget {
         .length;
     return Scaffold(
       body: navigationShell,
-      // Smaller labels on very narrow phones, so that none breaks in two.
+      // Five labels share the width, so on a phone they do not grow with the
+      // system text: "Операции" would break in two.
       bottomNavigationBar: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 0.8 : 1.3,
+        maxScaleFactor: switch (MediaQuery.sizeOf(context).width) {
+          < 360 => 0.9,
+          < 430 => 1.15,
+          _ => 1.3,
+        },
         // On iPhones (the web version) the rounded screen corners cut off the
         // first and last labels, so the bar is drawn a little inside them.
         child: Padding(

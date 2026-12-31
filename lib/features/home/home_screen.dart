@@ -33,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.appTitle),
+        title: FitText(l10n.appTitle),
         actions: [
           IconButton(
             tooltip: l10n.homeReports,
@@ -175,7 +175,7 @@ class _TransfersRow extends ConsumerWidget {
           subtitle: Text(
             stats.count == 0
                 ? l10n.trEmpty
-                : l10n.trSummary(l10n.trCount(stats.count), formatWhole(context, stats.totalMinor)),
+                : l10n.trMonth(formatWhole(context, stats.totalMinor)),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
@@ -203,7 +203,7 @@ class _BalanceCard extends ConsumerWidget {
     ];
     return HeroCard(
       label: l10n.homeTotalBalance,
-      value: formatMoney(context, balance?.totalMinor ?? 0),
+      value: formatShort(context, balance?.totalMinor ?? 0),
       note: notes.isEmpty ? null : notes.join('\n'),
     );
   }
@@ -284,7 +284,7 @@ class _AccountStrip extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                formatMoney(context, a.balance.minor, a.account.currency),
+                                formatShort(context, a.balance.minor, a.account.currency),
                                 style: theme.textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w600),
                               ),
@@ -343,7 +343,7 @@ class _MonthCard extends ConsumerWidget {
     }
 
     String signed(int minor, String sign) =>
-        minor == 0 ? formatMoney(context, 0) : '$sign${formatMoney(context, minor)}';
+        minor == 0 ? formatShort(context, 0) : '$sign${formatShort(context, minor)}';
 
     return Card(
       child: Padding(
@@ -361,7 +361,7 @@ class _MonthCard extends ConsumerWidget {
             const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Divider()),
             row(
               l10n.homeNet,
-              net > 0 ? signed(net, '+') : formatMoney(context, net),
+              net > 0 ? signed(net, '+') : formatShort(context, net),
               bold: true,
             ),
             if (limit > 0) ...[
@@ -369,8 +369,9 @@ class _MonthCard extends ConsumerWidget {
               ProgressLine(value: spent / limit, color: theme.colorScheme.primary),
               const SizedBox(height: 6),
               Text(
-                l10n.budgetSpent(formatMoney(context, spent), formatMoney(context, limit)),
-                style: theme.textTheme.bodySmall,
+                l10n.budgetSpent(formatPlain(context, spent), formatShort(context, limit)),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
             if (hot.isNotEmpty) ...[
@@ -392,8 +393,8 @@ class _MonthCard extends ConsumerWidget {
                       Flexible(
                         child: Text(
                           b.isOver
-                              ? l10n.budgetOver(formatMoney(context, -b.leftMinor))
-                              : l10n.budgetLeft(formatMoney(context, b.leftMinor)),
+                              ? l10n.budgetOver(formatShort(context, -b.leftMinor))
+                              : l10n.budgetLeft(formatShort(context, b.leftMinor)),
                           textAlign: TextAlign.end,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: b.isOver ? colors.expense : colors.warning,
@@ -426,7 +427,7 @@ class _Upcoming extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-          child: Text(l10n.homeNextBill, style: Theme.of(context).textTheme.titleSmall),
+          child: Text(l10n.homeNextBill, style: Theme.of(context).textTheme.titleMedium),
         ),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -466,7 +467,6 @@ class _GoalCard extends ConsumerWidget {
                   const IconBadge(icon: Icons.savings_outlined),
                   const SizedBox(width: 12),
                   Expanded(child: Text(open.goal.name, style: theme.textTheme.titleSmall)),
-                  Text('${(open.ratio * 100).floor()}%', style: theme.textTheme.titleSmall),
                 ],
               ),
               const SizedBox(height: 12),
@@ -474,10 +474,11 @@ class _GoalCard extends ConsumerWidget {
               const SizedBox(height: 6),
               Text(
                 l10n.goalSaved(
-                  formatMoney(context, open.savedMinor, currency),
-                  formatMoney(context, open.goal.targetMinor, currency),
+                  formatPlain(context, open.savedMinor, currency),
+                  formatShort(context, open.goal.targetMinor, currency),
                 ),
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),

@@ -30,7 +30,7 @@ class OperationsScreen extends ConsumerWidget {
         ref.read(operationsAccountFilterProvider.notifier).state = id;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.navOperations)),
+      appBar: AppBar(title: FitText(l10n.navOperations)),
       floatingActionButton: FloatingActionButton(
         heroTag: 'operations-add',
         tooltip: l10n.opNew,
@@ -87,6 +87,7 @@ class OperationsScreen extends ConsumerWidget {
                     all: rows,
                     accountOf: accountOf,
                     categoryOf: categoryOf,
+                    oneAccount: filter != null || accounts.length < 2,
                   ),
                 );
               },
@@ -128,6 +129,7 @@ class _DayGroup extends StatelessWidget {
     required this.all,
     required this.accountOf,
     required this.categoryOf,
+    required this.oneAccount,
   });
 
   final DateTime day;
@@ -135,6 +137,9 @@ class _DayGroup extends StatelessWidget {
   final List<TransactionRow> all;
   final Map<int, AccountRow> accountOf;
   final Map<int, CategoryRow> categoryOf;
+
+  /// Every row is from the same account, so its name says nothing new.
+  final bool oneAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -146,8 +151,7 @@ class _DayGroup extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
           child: Text(
             formatDay(context, day),
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.titleSmall,
           ),
         ),
         Card(
@@ -190,36 +194,31 @@ class _DayGroup extends StatelessWidget {
         ? l10n.opTransfer
         : (t.note.isNotEmpty ? t.note : categoryTitle(l10n, category));
     final details = [
+      if (isOwn) l10n.opOwnMoney else if (!isTransfer && t.note.isNotEmpty) categoryTitle(l10n, category),
       if (folded)
         '${account?.name ?? ''} → ${pairAccount.name}'
-      else if (account != null)
+      else if (account != null && !oneAccount)
         account.name,
-      if (isOwn) l10n.opOwnMoney else if (!isTransfer && t.note.isNotEmpty) categoryTitle(l10n, category),
       if (isTransfer && t.note.isNotEmpty) t.note,
-      if (t.importBatchId != null) l10n.opImportedFrom,
     ].join(' · ');
 
-    final money = formatMoney(context, t.amountMinor, currency);
+    final money = formatShort(context, t.amountMinor, currency);
     final amount = folded ? money : '${isIn ? '+' : '−'}$money';
     final color = isTransfer
         ? theme.colorScheme.onSurfaceVariant
         : (isIn ? colors.income : theme.colorScheme.onSurface);
     final noCategory = !isTransfer && !isOwn && category == null;
 
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+    return SumTile(
       leading: IconBadge(
         icon: isTransfer || isOwn ? Icons.swap_horiz : categoryIcon(category),
         color: noCategory ? colors.warning : null,
         background: noCategory ? colors.warningContainer : null,
       ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        amount,
-        style: theme.textTheme.titleSmall
-            ?.copyWith(color: color, fontWeight: FontWeight.w600),
-      ),
+      title: title,
+      caption: details,
+      sum: amount,
+      sumColor: color,
       onTap: () => openOperationForm(context, transaction: t),
     );
   }

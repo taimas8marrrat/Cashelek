@@ -19,7 +19,7 @@ class WhyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.outWhy)),
+      appBar: AppBar(title: FitText(l10n.outWhy)),
       body: AsyncBody<Insights>(
         value: ref.watch(insightsProvider),
         builder: (data) => _body(context, ref, data.outlook),
@@ -47,6 +47,17 @@ class WhyScreen extends ConsumerWidget {
     Widget line(String label, int minor, {String sign = '', bool bold = false}) {
       final style = (bold ? theme.textTheme.titleMedium : theme.textTheme.bodyLarge)
           ?.copyWith(fontWeight: bold ? FontWeight.w700 : null);
+      final sum = '$sign${formatWhole(context, minor)}';
+      if (hasLargeText(context)) {
+        // Beside the name a long sum would break in two.
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [Text(label, style: style), Text(sum, style: theme.textTheme.titleMedium)],
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
@@ -57,7 +68,7 @@ class WhyScreen extends ConsumerWidget {
             Expanded(
               flex: 2,
               child: Text(
-                '$sign${formatWhole(context, minor)}',
+                sum,
                 textAlign: TextAlign.end,
                 style: style,
               ),
@@ -69,10 +80,10 @@ class WhyScreen extends ConsumerWidget {
 
     Widget section(String title) => Padding(
           padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
-          child: Text(title, style: theme.textTheme.titleSmall),
+          child: Text(title, style: theme.textTheme.titleMedium),
         );
     final next = o.nextBill;
-    final until = formatDay(context, o.lastDay);
+    final until = formatNearDay(context, o.lastDay);
     final notes = [
       // A half-made sum would look like a result.
       if (o.gap == null && o.freeMinor > 0)
@@ -81,7 +92,7 @@ class WhyScreen extends ConsumerWidget {
           ? l10n.whyNoPace
           : l10n.whyPace(formatWhole(context, o.paceMinor!)),
       l10n.whyNoFuture,
-      if (next != null) l10n.whyNextBill(next.title, formatDay(context, next.dueDate)),
+      if (next != null) l10n.whyNextBill(next.title, formatNearDay(context, next.dueDate)),
       for (final g in o.pastGoals) l10n.whyPastGoal(g.name),
       for (final a in o.balanceDoubt) l10n.whyDoubt(a.name),
     ];
@@ -97,7 +108,7 @@ class WhyScreen extends ConsumerWidget {
               children: [
                 line(l10n.whyBalance, o.balanceMinor),
                 if (o.billsMinor > 0)
-                  line(l10n.whyBills(formatDay(context, o.billsTo)), o.billsMinor, sign: '−'),
+                  line(l10n.whyBills(formatNearDay(context, o.billsTo)), o.billsMinor, sign: '−'),
                 if (o.savedMinor > 0) line(l10n.whySaved, o.savedMinor, sign: '−'),
                 if (o.contributionMinor > 0)
                   line(l10n.whyContribution, o.contributionMinor, sign: '−'),
@@ -119,7 +130,7 @@ class WhyScreen extends ConsumerWidget {
         for (final n in notes)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text(n, style: theme.textTheme.bodyMedium),
+            child: HintText(n),
           ),
         const SizedBox(height: 12),
         Card(
@@ -129,7 +140,7 @@ class WhyScreen extends ConsumerWidget {
             title: Text(l10n.whyIncomeDate),
             subtitle: Text(
               o.incomeDateKnown
-                  ? formatDay(context, ref.watch(insightAnswersProvider).incomeDate!)
+                  ? formatNearDay(context, ref.watch(insightAnswersProvider).incomeDate!)
                   : (o.askIncomeDate ? l10n.whyIncomePassed : l10n.whyIncomeNone),
             ),
             trailing: o.incomeDateKnown
@@ -179,7 +190,7 @@ class WhyScreen extends ConsumerWidget {
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Text(l10n.whyOnlyOwn, style: theme.textTheme.bodySmall),
+          child: HintText(l10n.whyOnlyOwn),
         ),
         if (goals.isNotEmpty) ...[
           section(l10n.whyGoals),
@@ -190,7 +201,7 @@ class WhyScreen extends ConsumerWidget {
                 for (final g in goals)
                   SwitchListTile(
                     title: Text(g.goal.name),
-                    subtitle: Text(formatMoney(context, g.savedMinor, g.goal.currency)),
+                    subtitle: Text(formatShort(context, g.savedMinor, g.goal.currency)),
                     value: g.goal.inAccounts ?? g.goal.currency == baseCurrency,
                     onChanged: (v) async {
                       await planning.setGoalInAccounts(g.goal.id, v);

@@ -27,7 +27,7 @@ class AccountsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final accounts = ref.watch(accountsProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.navAccounts)),
+      appBar: AppBar(title: FitText(l10n.navAccounts)),
       floatingActionButton: FloatingActionButton(
         heroTag: 'accounts-add',
         onPressed: () => openAccountForm(context),
@@ -44,24 +44,12 @@ class AccountsScreen extends ConsumerWidget {
             children: [
               for (final a in list)
                 Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: SumTile(
                     leading: const IconBadge(icon: Icons.account_balance_wallet_outlined),
-                    title: Text(a.account.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([
-                      if (a.account.bankKey != null) _bankName(a.account.bankKey),
-                      _ownerLabel(l10n, a.account),
-                    ].join(' · ')),
-                    trailing: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          formatMoney(context, a.balance.minor, a.account.currency),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
+                    title: a.account.name,
+                    titleLines: 2,
+                    caption: _caption(l10n, a.account),
+                    sum: formatShort(context, a.balance.minor, a.account.currency),
                     onTap: () => _push<void>(context, AccountDetailScreen(accountId: a.account.id)),
                   ),
                 ),
@@ -81,6 +69,16 @@ String _bankName(String? key) => switch (key) {
       // A bank added by hand is stored by its name.
       _ => key,
     };
+
+/// Only what the name does not say: "Kaspi Gold" is at Kaspi, and most
+/// accounts are one's own.
+String _caption(AppLocalizations l10n, AccountRow a) {
+  final bank = a.bankKey == null ? null : _bankName(a.bankKey);
+  return [
+    if (bank != null && !a.name.toLowerCase().contains(bank.toLowerCase())) bank,
+    if (a.ownerKind != OwnerKind.mine) _ownerLabel(l10n, a),
+  ].join(' · ');
+}
 
 String _ownerLabel(AppLocalizations l10n, AccountRow a) => switch (a.ownerKind) {
       OwnerKind.mine => l10n.ownerMine,
@@ -197,7 +195,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
     final l10n = AppLocalizations.of(context);
     final people = ref.watch(peopleProvider).valueOrNull ?? const [];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.accNew)),
+      appBar: AppBar(title: FitText(l10n.accNew)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -209,6 +207,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String?>(
+            style: Theme.of(context).textTheme.bodyLarge,
             value: _bank,
             decoration: InputDecoration(labelText: l10n.accBank),
             items: [
@@ -231,6 +230,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
           ],
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             value: _currency,
             decoration: InputDecoration(labelText: l10n.accCurrency),
             items: [for (final c in _currencies) DropdownMenuItem(value: c, child: Text(c))],
@@ -244,13 +244,13 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
             allowNegative: true,
           ),
           const SizedBox(height: 16),
-          Text(l10n.accOwner, style: Theme.of(context).textTheme.labelLarge),
+          Text(l10n.accOwner, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           SegmentedButton<OwnerKind>(
             segments: [
-              ButtonSegment(value: OwnerKind.mine, label: Text(l10n.ownerMine)),
-              ButtonSegment(value: OwnerKind.shared, label: Text(l10n.ownerShared)),
-              ButtonSegment(value: OwnerKind.person, label: Text(l10n.ownerPerson)),
+              ButtonSegment(value: OwnerKind.mine, label: FitText(l10n.ownerMine)),
+              ButtonSegment(value: OwnerKind.shared, label: FitText(l10n.ownerShared)),
+              ButtonSegment(value: OwnerKind.person, label: FitText(l10n.ownerPerson)),
             ],
             selected: {_owner},
             onSelectionChanged: (s) => setState(() => _owner = s.first),
@@ -261,6 +261,7 @@ class _AccountFormState extends ConsumerState<AccountFormScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int>(
+                    style: Theme.of(context).textTheme.bodyLarge,
                     value: people.any((p) => p.id == _personId) ? _personId : null,
                     decoration: InputDecoration(labelText: l10n.personName),
                     items: [
@@ -302,11 +303,10 @@ class AccountDetailScreen extends ConsumerWidget {
     final account = found.account;
     final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
     final categoryOf = {for (final c in categories) c.id: c};
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(account.name),
+        title: FitText(account.name),
         actions: [
           IconButton(
             tooltip: l10n.actionEdit,
@@ -354,7 +354,7 @@ class AccountDetailScreen extends ConsumerWidget {
               children: [
                 HeroCard(
                   label: l10n.accBalance,
-                  value: formatMoney(context, found.balance.minor, account.currency),
+                  value: formatShort(context, found.balance.minor, account.currency),
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
@@ -380,33 +380,21 @@ class AccountDetailScreen extends ConsumerWidget {
                   child: Column(
                     children: [
                       for (final t in rows)
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        SumTile(
                           leading: IconBadge(
                             icon: t.transferGroupId != null
                                 ? Icons.swap_horiz
                                 : categoryIcon(categoryOf[t.categoryId]),
                           ),
-                          title: Text(
-                            t.transferGroupId != null
-                                ? l10n.opTransfer
-                                : (t.categoryId == null && t.note.isNotEmpty
-                                    ? t.note
-                                    : categoryTitle(l10n, categoryOf[t.categoryId])),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(formatDay(context, t.occurredAt)),
-                          trailing: Text(
-                            '${t.type == TxType.income || t.type == TxType.transferIn ? '+' : '−'}'
-                            '${formatMoney(context, t.amountMinor, account.currency)}',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: t.type == TxType.income
-                                  ? context.appColors.income
-                                  : null,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          title: t.transferGroupId != null
+                              ? l10n.opTransfer
+                              : (t.categoryId == null && t.note.isNotEmpty
+                                  ? t.note
+                                  : categoryTitle(l10n, categoryOf[t.categoryId])),
+                          caption: formatDay(context, t.occurredAt),
+                          sum: '${t.type == TxType.income || t.type == TxType.transferIn ? '+' : '−'}'
+                              '${formatShort(context, t.amountMinor, account.currency)}',
+                          sumColor: t.type == TxType.income ? context.appColors.income : null,
                           onTap: () => openOperationForm(context, transaction: t),
                         ),
                     ],

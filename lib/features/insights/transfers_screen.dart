@@ -30,7 +30,7 @@ class TransfersScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.trTitle)),
+      appBar: AppBar(title: FitText(l10n.trTitle)),
       body: Column(
         children: [
           const MonthSwitcher(),
@@ -51,9 +51,11 @@ class TransfersScreen extends ConsumerWidget {
                       l10n.trSummary(l10n.trCount(s.count), formatWhole(context, s.totalMinor)),
                       style: theme.textTheme.titleLarge,
                     ),
-                    if (frequent != null)
-                      Text(l10n.trFrequent(frequent.label, l10n.trCount(frequent.count))),
-                    if (s.lentMinor > 0) Text(l10n.trLent(formatWhole(context, s.lentMinor))),
+                    // The list below starts with the largest sum: one line less when it
+                    // is the same person.
+                    if (frequent != null && frequent.key != s.people.firstOrNull?.key)
+                      HintText(l10n.trFrequent(frequent.label, l10n.trCount(frequent.count))),
+                    if (s.lentMinor > 0) HintText(l10n.trLent(formatWhole(context, s.lentMinor))),
                     if (s.missingRates.isNotEmpty)
                       Text(l10n.labelMissingRates(s.missingRates.join(', '))),
                     const SizedBox(height: 12),
@@ -62,43 +64,34 @@ class TransfersScreen extends ConsumerWidget {
                       child: Column(
                         children: [
                           for (final p in s.people)
-                            ListTile(
-                              title: Text(p.label),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('${l10n.trCount(p.count)} · '
-                                      '${meaningText(l10n, data.people.meaningOf(p.operations.first))}'),
-                                  const SizedBox(height: 6),
-                                  ExcludeSemantics(
-                                    child: ProgressLine(
-                                      value: p.totalMinor / top,
-                                      color: theme.colorScheme.primary,
-                                    ),
+                            SumTile(
+                              title: p.label,
+                              caption: '${l10n.trCount(p.count)} · '
+                                  '${meaningText(l10n, data.people.meaningOf(p.operations.first))}',
+                              sum: formatWhole(context, p.totalMinor),
+                              extra: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: ExcludeSemantics(
+                                  child: ProgressLine(
+                                    value: p.totalMinor / top,
+                                    color: theme.colorScheme.primary,
                                   ),
-                                ],
-                              ),
-                              trailing: Text(
-                                formatWhole(context, p.totalMinor),
-                                style: theme.textTheme.titleSmall,
+                                ),
                               ),
                               onTap: () => askMeaning(context, ref, p),
                             ),
                           if (s.unknownCount > 0)
-                            ListTile(
-                              title: Text(l10n.trUnknown),
-                              subtitle: Text(l10n.trCount(s.unknownCount)),
-                              trailing: Text(
-                                formatWhole(context, s.unknownMinor),
-                                style: theme.textTheme.titleSmall,
-                              ),
+                            SumTile(
+                              title: l10n.trUnknown,
+                              caption: l10n.trCount(s.unknownCount),
+                              sum: formatWhole(context, s.unknownMinor),
                             ),
                         ],
                       ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                      child: Text(l10n.trOwnHint, style: theme.textTheme.bodySmall),
+                      child: HintText(l10n.trOwnHint),
                     ),
                   ],
                 );
@@ -127,7 +120,7 @@ Future<void> askMeaning(BuildContext context, WidgetRef ref, PersonTransfers per
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(person.label, style: Theme.of(sheet).textTheme.titleLarge),
-            Text(l10n.trSummary(l10n.trCount(person.count), total)),
+            HintText(l10n.trSummary(l10n.trCount(person.count), total)),
             const SizedBox(height: 12),
             Text(l10n.trWhat, style: Theme.of(sheet).textTheme.titleMedium),
             for (final m in TransferMeaning.values)

@@ -309,7 +309,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_editing ? l10n.opEdit : l10n.opNew),
+        title: FitText(_editing ? l10n.opEdit : l10n.opNew),
         actions: [
           if (_linked)
             IconButton(
@@ -339,9 +339,9 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                           SegmentedButton<_Kind>(
                             showSelectedIcon: false,
                             segments: [
-                              ButtonSegment(value: _Kind.expense, label: Text(l10n.opExpense)),
-                              ButtonSegment(value: _Kind.income, label: Text(l10n.opIncome)),
-                              ButtonSegment(value: _Kind.transfer, label: Text(l10n.opTransfer)),
+                              ButtonSegment(value: _Kind.expense, label: FitText(l10n.opExpense)),
+                              ButtonSegment(value: _Kind.income, label: FitText(l10n.opIncome)),
+                              ButtonSegment(value: _Kind.transfer, label: FitText(l10n.opTransfer)),
                             ],
                             selected: {_kind},
                             onSelectionChanged: _editing
@@ -379,6 +379,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                           ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<int>(
+                            style: Theme.of(context).textTheme.bodyLarge,
                             value: accounts.any((a) => a.account.id == _accountId) ? _accountId : null,
                             isExpanded: true,
                             decoration: InputDecoration(
@@ -393,6 +394,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                           if (_isTransfer) ...[
                             const SizedBox(height: 12),
                             DropdownButtonFormField<int>(
+                              style: Theme.of(context).textTheme.bodyLarge,
                               value: accounts.any((a) => a.account.id == _toAccountId) ? _toAccountId : null,
                               isExpanded: true,
                               decoration: InputDecoration(labelText: l10n.opToAccount),
@@ -422,7 +424,7 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                               ),
                             if (!_ownMoney) ...[
                               const SizedBox(height: 16),
-                              Text(l10n.opCategory, style: Theme.of(context).textTheme.labelLarge),
+                              Text(l10n.opCategory, style: Theme.of(context).textTheme.titleSmall),
                               const SizedBox(height: 8),
                               Wrap(
                                 spacing: 8,
@@ -448,7 +450,10 @@ class _OperationFormState extends ConsumerState<OperationFormScreen> {
                             child: ListTile(
                               leading: const IconBadge(icon: Icons.event_outlined),
                               title: Text(l10n.opDate),
-                              subtitle: Text(formatDay(context, _date)),
+                              subtitle: Text([
+                                formatDay(context, _date),
+                                if (widget.transaction?.importBatchId != null) l10n.opImportedFrom,
+                              ].join(' · ')),
                               onTap: () async {
                                 final picked = await pickDate(context, _date);
                                 if (picked != null) {

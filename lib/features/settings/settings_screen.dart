@@ -37,7 +37,7 @@ class SettingsScreen extends ConsumerWidget {
         };
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.navSettings)),
+      appBar: AppBar(title: FitText(l10n.navSettings)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
@@ -92,12 +92,12 @@ class SettingsScreen extends ConsumerWidget {
           ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: Text(l10n.lockTitle, style: Theme.of(context).textTheme.titleSmall),
+            child: Text(l10n.lockTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
           const _Group([LockSettings()]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: Text(l10n.settingsData, style: Theme.of(context).textTheme.titleSmall),
+            child: Text(l10n.settingsData, style: Theme.of(context).textTheme.titleMedium),
           ),
           _Group([
           ListTile(
@@ -118,7 +118,7 @@ class SettingsScreen extends ConsumerWidget {
           ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Text(kIsWeb ? l10n.settingsWebNote : l10n.settingsLocalNote, style: Theme.of(context).textTheme.bodySmall),
+            child: HintText(kIsWeb ? l10n.settingsWebNote : l10n.settingsLocalNote),
           ),
           _Group([
           ListTile(
@@ -192,7 +192,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
+      child: MenuTiles(children: children),
     );
   }
 }

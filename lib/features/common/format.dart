@@ -16,11 +16,21 @@ String formatMoney(BuildContext context, int minor, [String currency = 'KZT']) {
   return Money(minor).format(locale: locale, symbol: currencySymbol(currency));
 }
 
+/// Like [formatMoney], but a whole sum has no ",00".
+String formatShort(BuildContext context, int minor, [String currency = 'KZT']) {
+  final text = formatMoney(context, minor, currency);
+  return minor % 100 == 0 ? text.replaceFirst(RegExp(r'[.,]00(?!\d)'), '') : text;
+}
+
+/// "90 000 из 600 000 ₸" needs the currency once: the first sum, without it.
+String formatPlain(BuildContext context, int minor, [String currency = 'KZT']) =>
+    formatShort(context, minor, currency).replaceFirst(currencySymbol(currency), '').trim();
+
 /// "1 234 ₸": whole units, for sentences.
 String formatWhole(BuildContext context, int minor) {
   final locale = Localizations.localeOf(context).toString();
   final sign = minor < 0 ? '−' : '';
-  return '$sign${NumberFormat.decimalPattern(locale).format((minor.abs() / 100).round())} ₸';
+  return '$sign${NumberFormat.decimalPattern(locale).format((minor.abs() / 100).round())}\u00A0₸';
 }
 
 String formatDay(BuildContext context, DateTime date) {
@@ -28,6 +38,17 @@ String formatDay(BuildContext context, DateTime date) {
   final pattern = date.year == DateTime.now().year ? 'd MMMM' : 'd MMMM y';
   return DateFormat(pattern, locale).format(date);
 }
+
+/// The year only matters for a date that is far away.
+String formatNearDay(BuildContext context, DateTime date) {
+  if (date.difference(DateTime.now()).inDays.abs() >= 180) {
+    return formatDay(context, date);
+  }
+  return DateFormat('d MMMM', Localizations.localeOf(context).toString()).format(date);
+}
+
+/// The system text is so large that a sum no longer fits beside a name.
+bool hasLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) >= 13;
 
 String formatMonth(BuildContext context, DateTime month) {
   final locale = Localizations.localeOf(context).toString();

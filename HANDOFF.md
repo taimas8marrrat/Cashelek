@@ -63,6 +63,11 @@ every check came from GitHub Actions.
 - Captured rows have no import hash, so a statement import treats them like hand-made ones and does not double them. When an import is undone, its rows that a notification had also reported stay as captured ones.
 - The same text without a balance within 2 minutes is recorded and waits in "to check" marked as a possible repeat.
 
+## Text on the screens
+- Names and sums are semibold, captions are medium 14 (`HintText`, list subtitles), never thinner or smaller. The scale is in `app_theme.dart`; do not set sizes in screens.
+- A caption says only what the name, the sum or the picture does not. Long explanations go under `MoreInfo`; warnings about money and data stay visible.
+- Sums on screens use `formatShort` (no ",00"). Rows with a sum use `SumTile`, which moves the sum under the name when the system text is large.
+
 ## Build and test
 - CI: `.github/workflows/build-apk.yml`. Job `check` runs build_runner, `flutter analyze --no-fatal-infos` (warnings are fatal), `flutter test`. Job `apk` runs on tags `v*` or manual dispatch and uploads the APK artifact and publishes `Cashelek.apk` as a release. On pull requests it only uploads the artifact.
 - Locally: `flutter pub get && dart run build_runner build --delete-conflicting-outputs && flutter test`.

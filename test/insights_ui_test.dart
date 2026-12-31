@@ -75,7 +75,7 @@ void main() {
   testWidgets('the home screen says one conclusion and explains it on tap', (tester) async {
     await _fill(tester, await _start(tester));
     expect(find.textContaining('остаётся на еду, транспорт'), findsOneWidget);
-    expect(find.textContaining('Платежи: 120'), findsOneWidget);
+    expect(find.textContaining('Платежи 120'), findsOneWidget);
     // The other figures are folded.
     expect(find.text('Всего на счетах'), findsNothing);
     await tester.tap(find.text('Счета и цифры месяца'));
@@ -146,6 +146,20 @@ void main() {
       await tester.tap(find.byIcon(Icons.send_outlined).last);
       await tester.pumpAndSettle();
       expect(find.text('Айгерим К.'), findsWidgets);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.receipt_long_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Айгерим К.'), findsWidgets);
+      await tester.tap(find.byIcon(Icons.pie_chart_outline));
+      await tester.pumpAndSettle();
+      for (final tab in [1, 2]) {
+        await tester.ensureVisible(find.byType(Tab).at(tab));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Tab).at(tab));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Аренда'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   }
